@@ -1,0 +1,127 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder a parameter at origins/prog.sps:43:11, no origin
+binder am-x definition at origins/prog.sps:54:24, no origin
+binder b parameter at origins/prog.sps:43:13, no origin
+binder body-fn definition at origins/prog.sps:59:10, no origin
+binder car parameter at origins/prog.sps:44:44, no origin
+binder d parameter at origins/prog.sps:12:11, no origin
+binder d parameter at origins/prog.sps:5:11, no origin
+binder dv1 definition at origins/prog.sps:53:17, no origin
+binder dv1 parameter at origins/prog.sps:53:17, no origin
+binder dv2 definition at origins/prog.sps:53:21, no origin
+binder dv2 parameter at origins/prog.sps:53:21, no origin
+binder e parameter at origins/prog.sps:51:11, no origin
+binder helper letrec at origins/prog.sps:41:14, no origin
+binder in-ctx parameter at origins/prog.sps:51:29, no origin
+binder k parameter at origins/prog.sps:12:9, no origin
+binder k parameter at origins/prog.sps:18:9, no origin
+binder k parameter at origins/prog.sps:27:9, no origin
+binder k parameter at origins/prog.sps:32:55, no origin
+binder k parameter at origins/prog.sps:51:9, no origin
+binder k parameter at origins/prog.sps:5:9, no origin
+binder lm-x letrec at origins/prog.sps:61:33, no origin
+binder m parameter at origins/prog.sps:18:11, no origin
+binder m parameter at origins/prog.sps:37:24, no origin
+binder make-gen definition at nowhere, no origin
+binder make-p4 definition at nowhere, made by origins/prog.sps:22:22
+binder make-pt3 definition at nowhere, made by origins/prog.sps:20:1
+binder make-zz definition at nowhere, made by origins/prog.sps:31:1
+binder maker parameter at origins/prog.sps:27:29, no origin
+binder mk parameter at origins/prog.sps:18:31, no origin
+binder n parameter at origins/prog.sps:12:29, no origin
+binder n parameter at origins/prog.sps:27:11, no origin
+binder n parameter at origins/prog.sps:35:24, no origin
+binder n parameter at origins/prog.sps:37:26, no origin
+binder n parameter at origins/prog.sps:5:33, no origin
+binder p definition at origins/prog.sps:45:9, no origin
+binder pk definition at origins/prog.sps:57:9, no origin
+binder q definition at origins/prog.sps:46:9, no origin
+binder r parameter at origins/prog.sps:18:13, no origin
+binder r parameter at origins/prog.sps:29:41, no origin
+binder s parameter at origins/prog.sps:41:21, no origin
+binder stx parameter at origins/prog.sps:40:12, no origin
+binder tmp let at origins/prog.sps:43:25, no origin
+binder v parameter at origins/prog.sps:52:60, no origin
+binder x parameter at origins/prog.sps:10:12, no origin
+binder x parameter at origins/prog.sps:16:12, no origin
+binder x parameter at origins/prog.sps:25:12, no origin
+binder x parameter at origins/prog.sps:32:30, no origin
+binder x parameter at origins/prog.sps:3:12, no origin
+binder x parameter at origins/prog.sps:49:12, no origin
+binder y parameter at origins/prog.sps:13:54, no origin
+keyword anon definition module at nowhere, made by origins/prog.sps:54:1, key origins/prog.sps program keyword anon 0/1 at origins/prog.sps:54:1 (generated)
+keyword ddr-maker definition macro at nowhere, made by origins/prog.sps:30:1, key origins/prog.sps program keyword ddr-maker 0/1 at origins/prog.sps:30:1 (generated)
+keyword def-def-rec definition macro at origins/prog.sps:24:16, no origin, key origins/prog.sps program keyword def-def-rec 0/1 at origins/prog.sps:24:16
+keyword def-mod-rec definition macro at origins/prog.sps:15:16, no origin, key origins/prog.sps program keyword def-mod-rec 0/1 at origins/prog.sps:15:16
+keyword def-rec definition macro at origins/prog.sps:34:16, no origin, key origins/prog.sps program keyword def-rec 0/1 at origins/prog.sps:34:16
+keyword gen definition macro at origins/prog.sps:38:19, no origin, key origins/prog.sps program keyword gen 0/1 at origins/prog.sps:38:19
+keyword gen-mac definition macro at nowhere, made by origins/prog.sps:33:1, key origins/prog.sps program keyword gen-mac 0/1 at origins/prog.sps:33:1 (generated)
+keyword gkw definition macro at nowhere, made by origins/prog.sps:14:1, key origins/prog.sps program keyword gkw 0/1 at origins/prog.sps:14:1 (generated)
+keyword gmod definition module at nowhere, made by origins/prog.sps:7:1, key origins/prog.sps program keyword gmod 0/1 at origins/prog.sps:7:1 (generated)
+keyword in-ctx local macro at nowhere, made by origins/prog.sps:66:18
+keyword lm-mod definition module at origins/prog.sps:61:11, no origin
+keyword lmac2 definition macro at origins/prog.sps:60:18, no origin
+keyword lr definition macro at origins/prog.sps:62:23, no origin
+keyword m3 definition module at origins/prog.sps:20:14, no origin, key origins/prog.sps program keyword m3 0/1 at origins/prog.sps:20:14
+keyword m4 definition module at origins/prog.sps:22:9, no origin, key origins/prog.sps program keyword m4 0/1 at origins/prog.sps:22:9
+keyword mk-kw definition macro at origins/prog.sps:9:16, no origin, key origins/prog.sps program keyword mk-kw 0/1 at origins/prog.sps:9:16
+keyword mk-m definition macro at origins/prog.sps:32:16, no origin, key origins/prog.sps program keyword mk-m 0/1 at origins/prog.sps:32:16
+keyword mk-mod definition macro at origins/prog.sps:2:16, no origin, key origins/prog.sps program keyword mk-mod 0/1 at origins/prog.sps:2:16
+keyword my-car definition macro at origins/prog.sps:44:16, no origin, key origins/prog.sps program keyword my-car 0/1 at origins/prog.sps:44:16
+keyword p-alias alias macro at origins/prog.sps:56:8, no origin
+keyword p4 definition macro at origins/prog.sps:22:42, no origin, key origins/prog.sps program keyword p4 0/1 at origins/prog.sps:22:42
+keyword pt3 definition macro at origins/prog.sps:20:17, no origin, key origins/prog.sps program keyword pt3 0/1 at origins/prog.sps:20:17
+keyword r2 definition macro at origins/prog.sps:7:29, no origin, key origins/prog.sps program keyword r2 0/1 at origins/prog.sps:7:29
+keyword r3 definition macro at origins/prog.sps:14:28, no origin
+keyword swap definition macro at origins/prog.sps:39:16, no origin, key origins/prog.sps program keyword swap 0/1 at origins/prog.sps:39:16
+keyword with-ctx definition macro at origins/prog.sps:48:16, no origin, key origins/prog.sps program keyword with-ctx 0/1 at origins/prog.sps:48:16
+keyword wrap-def definition macro at origins/prog.sps:36:16, no origin, key origins/prog.sps program keyword wrap-def 0/1 at origins/prog.sps:36:16
+keyword zz definition macro at origins/prog.sps:31:12, no origin, key origins/prog.sps program keyword zz 0/1 at origins/prog.sps:31:12
+reference at origins/prog.sps:11:18 -> x@origins/prog.sps:10:12
+reference at origins/prog.sps:14:2 -> keyword mk-kw@origins/prog.sps:9:16
+reference at origins/prog.sps:17:18 -> x@origins/prog.sps:16:12
+reference at origins/prog.sps:20:2 -> keyword def-mod-rec@origins/prog.sps:15:16
+reference at origins/prog.sps:21:9 -> keyword m3@origins/prog.sps:20:14
+reference at origins/prog.sps:23:9 -> keyword m4@origins/prog.sps:22:9
+reference at origins/prog.sps:26:18 -> x@origins/prog.sps:25:12
+reference at origins/prog.sps:30:2 -> keyword def-def-rec@origins/prog.sps:24:16
+reference at origins/prog.sps:31:2 -> keyword ddr-maker@made by origins/prog.sps:30:1
+reference at origins/prog.sps:32:46 -> x@origins/prog.sps:32:30
+reference at origins/prog.sps:33:2 -> keyword mk-m@origins/prog.sps:32:16
+reference at origins/prog.sps:38:11 -> keyword def-rec@origins/prog.sps:34:16
+reference at origins/prog.sps:38:2 -> keyword wrap-def@origins/prog.sps:36:16
+reference at origins/prog.sps:41:24 -> s@origins/prog.sps:41:21
+reference at origins/prog.sps:42:19 -> helper@origins/prog.sps:41:14
+reference at origins/prog.sps:42:26 -> stx@origins/prog.sps:40:12
+reference at origins/prog.sps:43:52 -> tmp@origins/prog.sps:43:25
+reference at origins/prog.sps:47:2 -> keyword swap@origins/prog.sps:39:16
+reference at origins/prog.sps:47:7 -> p@origins/prog.sps:45:9
+reference at origins/prog.sps:47:9 -> q@origins/prog.sps:46:9
+reference at origins/prog.sps:4:18 -> x@origins/prog.sps:3:12
+reference at origins/prog.sps:50:18 -> x@origins/prog.sps:49:12
+reference at origins/prog.sps:53:17 -> dv1@origins/prog.sps:53:17
+reference at origins/prog.sps:53:21 -> dv2@origins/prog.sps:53:21
+reference at origins/prog.sps:54:10 -> am-x@origins/prog.sps:54:24
+reference at origins/prog.sps:56:16 -> p@origins/prog.sps:45:9
+reference at origins/prog.sps:58:18 -> p@origins/prog.sps:45:9
+reference at origins/prog.sps:58:20 -> pk@origins/prog.sps:57:9
+reference at origins/prog.sps:61:19 -> lm-x@origins/prog.sps:61:33
+reference at origins/prog.sps:64:4 -> keyword lmac2@origins/prog.sps:60:18
+reference at origins/prog.sps:65:20 -> keyword gkw@made by origins/prog.sps:14:1
+reference at origins/prog.sps:65:26 -> make-pt3@made by origins/prog.sps:20:1
+reference at origins/prog.sps:65:39 -> make-zz@made by origins/prog.sps:31:1
+reference at origins/prog.sps:65:51 -> keyword gen-mac@made by origins/prog.sps:33:1
+reference at origins/prog.sps:65:61 -> make-gen@no origin
+reference at origins/prog.sps:65:8 -> make-p4@made by origins/prog.sps:22:22
+reference at origins/prog.sps:66:19 -> keyword with-ctx@origins/prog.sps:48:16
+reference at origins/prog.sps:66:29 -> keyword in-ctx@made by origins/prog.sps:66:18
+reference at origins/prog.sps:66:40 -> dv1@origins/prog.sps:53:17
+reference at origins/prog.sps:66:44 -> dv2@origins/prog.sps:53:21
+reference at origins/prog.sps:66:48 -> am-x@origins/prog.sps:54:24
+reference at origins/prog.sps:66:53 -> keyword p-alias@origins/prog.sps:56:8
+reference at origins/prog.sps:66:62 -> body-fn@origins/prog.sps:59:10
+reference at origins/prog.sps:66:72 -> origins/m/inner.sls (m inner) variable use-lmac 0/1 at origins/m/inner.sls:5:12
+reference at origins/prog.sps:66:8 -> keyword my-car@origins/prog.sps:44:16
+reference at origins/prog.sps:66:83 -> origins/m/inner.sls (m inner) keyword top-mac 0/1 at origins/m/inner.sls:4:18
+reference at origins/prog.sps:7:2 -> keyword mk-mod@origins/prog.sps:2:16
+reference at origins/prog.sps:8:9 -> keyword gmod@made by origins/prog.sps:7:1

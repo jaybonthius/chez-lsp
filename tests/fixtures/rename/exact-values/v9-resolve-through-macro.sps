@@ -1,0 +1,6 @@
+(import (chezscheme))
+(define-syntax q (syntax-rules () [(_ i) #'i]))
+(define x 'outer)
+(define top-x #'x)
+(define (f a) (list a (free-identifier=? (q x) top-x)))
+(write (f 1))

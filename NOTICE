@@ -1,0 +1,30 @@
+tests/data/json holds the parsing cases of JSONTestSuite
+(https://github.com/nst/JSONTestSuite, commit 1ef36fa01286573e846ac449e8683f8833c5b26a,
+directory test_parsing), copied unmodified, under the MIT License in
+tests/data/json/LICENSE:
+
+  Copyright (c) 2016 Nicolas Seriot
+
+lib/ChezScheme is Chez Scheme 10.4.1 with one change to s/syntax.ss, an
+observer of the expander's resolutions, under the Apache License, Version
+2.0, in lib/ChezScheme/LICENSE, with its notices in lib/ChezScheme/NOTICE.
+The tools compile its s/syntax.ss and s/env.ss, with the nanopass framework
+in lib/ChezScheme/nanopass (MIT License, lib/ChezScheme/nanopass/Copyright),
+into a cache in the user's home directory.
+
+src/lsp/docs-data.sls holds text generated from the Chez Scheme
+User's Guide sources (csug/*.stex of Chez Scheme 10.4.1), Copyright Cisco
+Systems, Inc., under the Apache License, Version 2.0, and links to The
+Scheme Programming Language, 4th edition, taken from the index those
+sources carry.
+
+src/lsp/docs-data.sls also holds the entries of the Revised^6 Report
+on the Algorithmic Language Scheme and of its Standard Libraries (final
+versions of 26 September 2007, https://r6rs.org/), their headers and the
+start of their text, copied under the permission the reports give:
+
+  We intend this report to belong to the entire Scheme community, and so we
+  grant permission to copy it in whole or in part without fee. In
+  particular, we encourage implementors of Scheme to use this report as a
+  starting point for manuals and other documentation, modifying it as
+  necessary.

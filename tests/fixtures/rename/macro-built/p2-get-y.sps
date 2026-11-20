@@ -1,0 +1,5 @@
+(import (chezscheme))
+(define y 10)
+(define-syntax get-y (lambda (s) (syntax-case s () [(k) (datum->syntax #'k 'y)])))
+(define (f) (let ([x 2]) (+ x (get-y))))
+(display (f))

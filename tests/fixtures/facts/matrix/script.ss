@@ -1,0 +1,5 @@
+(define f 1)
+(define (g x) (+ x f))
+(set! f 2)
+(define f 3)
+(g f)

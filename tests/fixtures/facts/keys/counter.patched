@@ -1,0 +1,7 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder hits definition at keys/counter.sps:2:14, no origin
+binder next-hits definition at nowhere, made by keys/counter.sps:2:1
+reference at keys/counter.sps:2:14 -> hits@keys/counter.sps:2:14
+reference at keys/counter.sps:2:2 -> keys/datum.sls (datum) keyword def-counter 0/1 at keys/datum.sls:4:18
+reference at keys/counter.sps:3:17 -> next-hits@made by keys/counter.sps:2:1
+reference at keys/counter.sps:3:28 -> hits@keys/counter.sps:2:14

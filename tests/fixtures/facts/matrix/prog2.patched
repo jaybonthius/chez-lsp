@@ -1,0 +1,64 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder a parameter at matrix/prog2.sps:27:16, no origin
+binder a parameter at matrix/prog2.sps:27:24, no origin
+binder b parameter at matrix/prog2.sps:27:26, no origin
+binder body-import definition at matrix/prog2.sps:9:10, no origin
+binder c parameter at matrix/prog2.sps:34:9, no origin
+binder car let at matrix/prog2.sps:6:8, no origin
+binder dv1 definition at matrix/prog2.sps:15:17, no origin
+binder dv1 parameter at matrix/prog2.sps:15:17, no origin
+binder dv2 definition at matrix/prog2.sps:15:21, no origin
+binder dv2 parameter at matrix/prog2.sps:15:21, no origin
+binder e parameter at matrix/prog2.sps:31:11, no origin
+binder fp definition at matrix/prog2.sps:25:9, no origin
+binder i parameter at matrix/prog2.sps:16:13, no origin
+binder ie letrec at matrix/prog2.sps:10:30, no origin
+binder j parameter at matrix/prog2.sps:17:7, no origin
+binder k parameter at matrix/prog2.sps:21:54, no origin
+binder l definition at matrix/prog2.sps:3:9, no origin
+binder loop letrec at matrix/prog2.sps:16:6, no origin
+binder mk-rpoint definition at matrix/prog2.sps:35:29, no origin
+binder prm definition at matrix/prog2.sps:18:9, no origin
+binder rpoint-rx definition at matrix/prog2.sps:35:70, no origin
+binder rpoint? definition at matrix/prog2.sps:35:39, no origin
+binder stx parameter at matrix/prog2.sps:29:12, no origin
+binder x definition at matrix/prog2.sps:5:9, no origin
+binder x parameter at matrix/prog2.sps:21:31, no origin
+keyword ft definition macro at matrix/prog2.sps:24:15, no origin, key matrix/prog2.sps program keyword ft 0/1 at matrix/prog2.sps:24:15
+keyword inner definition module at matrix/prog2.sps:10:11, no origin
+keyword kar alias macro at matrix/prog2.sps:13:8, no origin
+keyword rpoint definition macro at matrix/prog2.sps:35:22, no origin, key matrix/prog2.sps program keyword rpoint 0/1 at matrix/prog2.sps:35:22
+keyword sc definition macro at matrix/prog2.sps:28:16, no origin, key matrix/prog2.sps program keyword sc 0/1 at matrix/prog2.sps:28:16
+keyword use-m definition macro at matrix/prog2.sps:21:16, no origin, key matrix/prog2.sps program keyword use-m 0/1 at matrix/prog2.sps:21:16
+reference at matrix/prog2.sps:10:18 -> ie@matrix/prog2.sps:10:30
+reference at matrix/prog2.sps:11:11 -> keyword inner@matrix/prog2.sps:10:11
+reference at matrix/prog2.sps:12:3 -> ie@matrix/prog2.sps:10:30
+reference at matrix/prog2.sps:14:2 -> keyword kar@matrix/prog2.sps:13:8
+reference at matrix/prog2.sps:14:6 -> l@matrix/prog2.sps:3:9
+reference at matrix/prog2.sps:15:17 -> dv1@matrix/prog2.sps:15:17
+reference at matrix/prog2.sps:15:21 -> dv2@matrix/prog2.sps:15:21
+reference at matrix/prog2.sps:16:26 -> i@matrix/prog2.sps:16:13
+reference at matrix/prog2.sps:16:32 -> loop@matrix/prog2.sps:16:6
+reference at matrix/prog2.sps:16:40 -> i@matrix/prog2.sps:16:13
+reference at matrix/prog2.sps:16:46 -> i@matrix/prog2.sps:16:13
+reference at matrix/prog2.sps:17:14 -> j@matrix/prog2.sps:17:7
+reference at matrix/prog2.sps:17:25 -> j@matrix/prog2.sps:17:7
+reference at matrix/prog2.sps:17:30 -> j@matrix/prog2.sps:17:7
+reference at matrix/prog2.sps:19:17 -> prm@matrix/prog2.sps:18:9
+reference at matrix/prog2.sps:19:26 -> prm@matrix/prog2.sps:18:9
+reference at matrix/prog2.sps:21:47 -> x@matrix/prog2.sps:21:31
+reference at matrix/prog2.sps:22:2 -> keyword use-m@matrix/prog2.sps:21:16
+reference at matrix/prog2.sps:26:19 -> fp@matrix/prog2.sps:25:9
+reference at matrix/prog2.sps:27:19 -> a@matrix/prog2.sps:27:16
+reference at matrix/prog2.sps:27:29 -> b@matrix/prog2.sps:27:26
+reference at matrix/prog2.sps:30:18 -> stx@matrix/prog2.sps:29:12
+reference at matrix/prog2.sps:32:2 -> keyword sc@matrix/prog2.sps:28:16
+reference at matrix/prog2.sps:32:5 -> dv1@matrix/prog2.sps:15:17
+reference at matrix/prog2.sps:32:9 -> dv2@matrix/prog2.sps:15:21
+reference at matrix/prog2.sps:34:15 -> c@matrix/prog2.sps:34:9
+reference at matrix/prog2.sps:36:13 -> mk-rpoint@matrix/prog2.sps:35:29
+reference at matrix/prog2.sps:36:2 -> rpoint-rx@matrix/prog2.sps:35:70
+reference at matrix/prog2.sps:4:16 -> l@matrix/prog2.sps:3:9
+reference at matrix/prog2.sps:6:16 -> car@matrix/prog2.sps:6:8
+reference at matrix/prog2.sps:7:8 -> l@matrix/prog2.sps:3:9
+reference at matrix/prog2.sps:8:21 -> l@matrix/prog2.sps:3:9

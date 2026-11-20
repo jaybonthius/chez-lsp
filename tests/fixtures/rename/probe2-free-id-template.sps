@@ -1,0 +1,5 @@
+(import (chezscheme))
+(define x 1)
+(define-syntax which (lambda (s) (syntax-case s () [(k) (if (free-identifier=? (datum->syntax #'k 'x) #'x) #''outer #''inner)])))
+(define (f) (let ([z 2]) (list z (which))))
+(display (f))

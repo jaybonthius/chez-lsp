@@ -1,0 +1,33 @@
+;;; -*- lexical-binding: t -*-
+(unless (require 'eglot nil t)
+  (princ "eglot: not available\n")
+  (kill-emacs 77))
+(require 'flymake)
+
+(let* ((scheme (nth 0 command-line-args-left))
+       (program (nth 1 command-line-args-left))
+       (file (expand-file-name (nth 2 command-line-args-left)))
+       (directory (file-name-directory file))
+       (deadline (+ (float-time) 30))
+       (found nil))
+  (setq command-line-args-left nil)
+  ;; A fixture outside version control is its own project, so Eglot does
+  ;; not ask for one.
+  (setq project-find-functions (list (lambda (_dir) (cons 'transient directory))))
+  (setq eglot-server-programs `((scheme-mode . (,scheme "-q" "--program" ,program))))
+  (find-file file)
+  (scheme-mode)
+  (eglot-ensure)
+  (run-hooks 'post-command-hook)
+  (while (and (not found) (< (float-time) deadline))
+    (accept-process-output nil 0.1)
+    (setq found (flymake-diagnostics)))
+  (if (not found)
+      (progn (princ "eglot: no diagnostics arrived\n") (kill-emacs 1))
+    (dolist (d found)
+      (princ (format "eglot: %s at line %d: %s\n"
+                     (flymake-diagnostic-type d)
+                     (line-number-at-pos (flymake-diagnostic-beg d))
+                     (flymake-diagnostic-text d))))
+    (ignore-errors (eglot-shutdown (eglot-current-server)))
+    (kill-emacs 0)))

@@ -1,0 +1,10 @@
+(import (chezscheme))
+(define-syntax m
+  (lambda (s)
+    (syntax-case s ()
+      [(_ id)
+       (let ([g (gensym "g")])
+         (putprop g 'k (syntax->datum #'id))
+         #`(begin id (quote #,(format "~s" g))))])))
+(define (f) (let ([x 1]) (list x (m x))))
+(write (list 1 (getprop (read (open-input-string (cadr (f)))) 'k)))

@@ -1,0 +1,46 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+assignment at matrix/m/a.sls:9:31 -> counter@matrix/m/a.sls:8:11
+binder a parameter at matrix/m/a.sls:13:13, no origin
+binder a parameter at matrix/m/a.sls:13:13, no origin
+binder b parameter at matrix/m/a.sls:13:15, no origin
+binder b parameter at matrix/m/a.sls:13:15, no origin
+binder b parameter at matrix/m/a.sls:6:50, no origin
+binder counter definition at matrix/m/a.sls:8:11, no origin, key matrix/m/a.sls (m a) variable counter 0/1 at matrix/m/a.sls:8:11
+binder counter-get definition at matrix/m/a.sls:9:12, no origin, key matrix/m/a.sls (m a) variable counter-get 0/1 at matrix/m/a.sls:9:12
+binder helper definition at matrix/m/a.sls:5:12, no origin, key matrix/m/a.sls (m a) variable helper 0/1 at matrix/m/a.sls:5:12
+binder id parameter at matrix/m/a.sls:20:13, no origin
+binder inner-f definition at matrix/m/a.sls:15:12, no origin, key matrix/m/a.sls (m a) variable inner-f 0/1 at matrix/m/a.sls:15:12
+binder k parameter at matrix/m/a.sls:20:11, no origin
+binder make-pt definition at nowhere, made by matrix/m/a.sls:7:3, key matrix/m/a.sls (m a) variable make-pt 0/1 at matrix/m/a.sls:7:3 (generated)
+binder n parameter at matrix/m/a.sls:20:32, no origin
+binder n parameter at matrix/m/a.sls:6:46, no origin
+binder pt-x definition at nowhere, made by matrix/m/a.sls:7:3, key matrix/m/a.sls (m a) variable pt-x 0/1 at matrix/m/a.sls:7:3 (generated)
+binder pt-y definition at nowhere, made by matrix/m/a.sls:7:3, key matrix/m/a.sls (m a) variable pt-y 0/1 at matrix/m/a.sls:7:3 (generated)
+binder pt-y-set! definition at nowhere, made by matrix/m/a.sls:7:3, key matrix/m/a.sls (m a) variable pt-y-set! 0/1 at matrix/m/a.sls:7:3 (generated)
+binder pt? definition at nowhere, made by matrix/m/a.sls:7:3, key matrix/m/a.sls (m a) variable pt? 0/1 at matrix/m/a.sls:7:3 (generated)
+binder s parameter at matrix/m/a.sls:16:26, no origin
+binder stx parameter at matrix/m/a.sls:11:14, no origin
+binder stx parameter at matrix/m/a.sls:18:14, no origin
+binder v parameter at matrix/m/a.sls:6:48, no origin
+binder x parameter at matrix/m/a.sls:5:19, no origin
+keyword gm definition macro at matrix/m/a.sls:17:18, no origin, key matrix/m/a.sls (m a) keyword gm 0/1 at matrix/m/a.sls:17:18
+keyword my-mac definition macro at matrix/m/a.sls:6:18, no origin, key matrix/m/a.sls (m a) keyword my-mac 0/1 at matrix/m/a.sls:6:18
+keyword pt definition macro at matrix/m/a.sls:7:23, no origin, key matrix/m/a.sls (m a) keyword pt 0/1 at matrix/m/a.sls:7:23
+keyword swap! definition macro at matrix/m/a.sls:10:18, no origin, key matrix/m/a.sls (m a) keyword swap! 0/1 at matrix/m/a.sls:10:18
+reference at matrix/m/a.sls:12:20 -> stx@matrix/m/a.sls:11:14
+reference at matrix/m/a.sls:16:81 -> s@matrix/m/a.sls:16:26
+reference at matrix/m/a.sls:19:20 -> stx@matrix/m/a.sls:18:14
+reference at matrix/m/a.sls:2:11 -> helper@matrix/m/a.sls:5:12
+reference at matrix/m/a.sls:2:18 -> keyword my-mac@matrix/m/a.sls:6:18
+reference at matrix/m/a.sls:2:25 -> keyword pt@matrix/m/a.sls:7:23
+reference at matrix/m/a.sls:2:28 -> matrix/m/a.sls (m a) variable make-pt 0/1 at matrix/m/a.sls:7:3 (generated)
+reference at matrix/m/a.sls:2:36 -> matrix/m/a.sls (m a) variable pt-x 0/1 at matrix/m/a.sls:7:3 (generated)
+reference at matrix/m/a.sls:2:41 -> matrix/m/a.sls (m a) variable pt? 0/1 at matrix/m/a.sls:7:3 (generated)
+reference at matrix/m/a.sls:2:45 -> keyword swap!@matrix/m/a.sls:10:18
+reference at matrix/m/a.sls:2:51 -> counter-get@matrix/m/a.sls:9:12
+reference at matrix/m/a.sls:3:20 -> inner-f@matrix/m/a.sls:15:12
+reference at matrix/m/a.sls:3:41 -> keyword gm@matrix/m/a.sls:17:18
+reference at matrix/m/a.sls:5:25 -> x@matrix/m/a.sls:5:19
+reference at matrix/m/a.sls:9:31 -> counter@matrix/m/a.sls:8:11
+reference at matrix/m/a.sls:9:42 -> counter@matrix/m/a.sls:8:11
+reference at matrix/m/a.sls:9:54 -> counter@matrix/m/a.sls:8:11

@@ -1,0 +1,5 @@
+(library (warn)
+  (export h)
+  (import (chezscheme))
+  (define (h) (car 1 2) (vector-ref (vector) 'a))
+  (define (h2 x) (h 1) (h2) (x)))

@@ -1,0 +1,12 @@
+(import (chezscheme))
+(define (nan bits) (let ([bv (make-bytevector 8)]) (bytevector-u64-native-set! bv 0 bits) (bytevector-ieee-double-native-ref bv 0)))
+(define-syntax m
+  (lambda (s)
+    (syntax-case s ()
+      [(_ id) #`(list id (let ([bv (make-bytevector 8)])
+                           (bytevector-ieee-double-native-set! bv 0 (quote #,(let ([bv (make-bytevector 8)])
+                                                                               (bytevector-u64-native-set! bv 0 (if (eq? (syntax->datum #'id) 'x) #x7ff8000000000000 #x7ff8000000000001))
+                                                                               (bytevector-ieee-double-native-ref bv 0))))
+                           (bytevector-u64-native-ref bv 0)))])))
+(define (f) (let ([x 1]) (m x)))
+(write (f))

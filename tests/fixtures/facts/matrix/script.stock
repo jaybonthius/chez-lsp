@@ -1,0 +1,10 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder f top-level at matrix/script.ss:1:9, no origin, key matrix/script.ss program variable f 0/1 at matrix/script.ss:1:9
+binder f top-level at matrix/script.ss:3:7, no origin, key matrix/script.ss program variable f 0/1 at matrix/script.ss:1:9
+binder f top-level at matrix/script.ss:4:9, no origin, key matrix/script.ss program variable f 0/1 at matrix/script.ss:1:9
+binder g top-level at matrix/script.ss:2:10, no origin, key matrix/script.ss program variable g 0/1 at matrix/script.ss:2:10
+binder x parameter at matrix/script.ss:2:12, no origin
+reference at matrix/script.ss:2:18 -> x@matrix/script.ss:2:12
+reference at matrix/script.ss:2:20 -> matrix/script.ss program variable f 0/1 at matrix/script.ss:1:9
+reference at matrix/script.ss:5:2 -> matrix/script.ss program variable g 0/1 at matrix/script.ss:2:10
+reference at matrix/script.ss:5:4 -> matrix/script.ss program variable f 0/1 at matrix/script.ss:1:9

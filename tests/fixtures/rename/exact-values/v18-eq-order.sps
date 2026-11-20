@@ -1,0 +1,10 @@
+(import (chezscheme))
+(define-syntax m
+  (lambda (s)
+    (syntax-case s ()
+      [(_ id) (let ([h (make-eq-hashtable)])
+                (hashtable-set! h 'k1 'one)
+                (hashtable-set! h 'k2 'two)
+                #`(list id (hashtable-ref (quote #,h) 'k1 #f)))])))
+(define (f) (let ([x 1]) (m x)))
+(write (f))

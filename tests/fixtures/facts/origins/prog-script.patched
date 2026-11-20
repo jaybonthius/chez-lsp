@@ -1,0 +1,127 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder a parameter at origins/prog-script.ss:43:11, no origin
+binder b parameter at origins/prog-script.ss:43:13, no origin
+binder body-fn top-level at origins/prog-script.ss:59:10, no origin, key origins/prog-script.ss program variable body-fn 0/1 at origins/prog-script.ss:59:10
+binder car parameter at origins/prog-script.ss:44:44, no origin
+binder d parameter at origins/prog-script.ss:12:11, no origin
+binder d parameter at origins/prog-script.ss:5:11, no origin
+binder dv1 parameter at origins/prog-script.ss:53:17, no origin
+binder dv2 parameter at origins/prog-script.ss:53:21, no origin
+binder e parameter at origins/prog-script.ss:51:11, no origin
+binder helper letrec at origins/prog-script.ss:41:14, no origin
+binder in-ctx parameter at origins/prog-script.ss:51:29, no origin
+binder k parameter at origins/prog-script.ss:12:9, no origin
+binder k parameter at origins/prog-script.ss:18:9, no origin
+binder k parameter at origins/prog-script.ss:27:9, no origin
+binder k parameter at origins/prog-script.ss:32:55, no origin
+binder k parameter at origins/prog-script.ss:51:9, no origin
+binder k parameter at origins/prog-script.ss:5:9, no origin
+binder lm-x letrec at origins/prog-script.ss:61:33, no origin
+binder m parameter at origins/prog-script.ss:18:11, no origin
+binder m parameter at origins/prog-script.ss:37:24, no origin
+binder make-p4 top-level at nowhere, made by origins/prog-script.ss:22:22, key origins/prog-script.ss program variable make-p4 0/1 at origins/prog-script.ss:22:22 (generated)
+binder make-pt3 top-level at nowhere, made by origins/prog-script.ss:20:1, key origins/prog-script.ss program variable make-pt3 0/1 at origins/prog-script.ss:20:1 (generated)
+binder make-zz top-level at nowhere, made by origins/prog-script.ss:31:1, key origins/prog-script.ss program variable make-zz 0/1 at origins/prog-script.ss:31:1 (generated)
+binder maker parameter at origins/prog-script.ss:27:29, no origin
+binder mk parameter at origins/prog-script.ss:18:31, no origin
+binder n parameter at origins/prog-script.ss:12:29, no origin
+binder n parameter at origins/prog-script.ss:27:11, no origin
+binder n parameter at origins/prog-script.ss:35:24, no origin
+binder n parameter at origins/prog-script.ss:37:26, no origin
+binder n parameter at origins/prog-script.ss:5:33, no origin
+binder p top-level at origins/prog-script.ss:45:9, no origin, key origins/prog-script.ss program variable p 0/1 at origins/prog-script.ss:45:9
+binder pk top-level at origins/prog-script.ss:57:9, no origin, key origins/prog-script.ss program variable pk 0/1 at origins/prog-script.ss:57:9
+binder q top-level at origins/prog-script.ss:46:9, no origin, key origins/prog-script.ss program variable q 0/1 at origins/prog-script.ss:46:9
+binder r parameter at origins/prog-script.ss:18:13, no origin
+binder r parameter at origins/prog-script.ss:29:41, no origin
+binder s parameter at origins/prog-script.ss:41:21, no origin
+binder stx parameter at origins/prog-script.ss:40:12, no origin
+binder t top-level at nowhere, made by origins/prog-script.ss:53:1, key origins/prog-script.ss program variable t 0/1 at origins/prog-script.ss:53:1 (generated)
+binder tmp let at origins/prog-script.ss:43:25, no origin
+binder v parameter at origins/prog-script.ss:52:60, no origin
+binder x parameter at origins/prog-script.ss:10:12, no origin
+binder x parameter at origins/prog-script.ss:16:12, no origin
+binder x parameter at origins/prog-script.ss:25:12, no origin
+binder x parameter at origins/prog-script.ss:32:30, no origin
+binder x parameter at origins/prog-script.ss:3:12, no origin
+binder x parameter at origins/prog-script.ss:49:12, no origin
+binder y parameter at origins/prog-script.ss:13:54, no origin
+binder zz-z top-level at nowhere, made by origins/prog-script.ss:31:1, key origins/prog-script.ss program variable zz-z 0/1 at origins/prog-script.ss:31:1 (generated)
+binder zz? top-level at nowhere, made by origins/prog-script.ss:31:1, key origins/prog-script.ss program variable zz? 0/1 at origins/prog-script.ss:31:1 (generated)
+keyword anon definition module at nowhere, made by origins/prog-script.ss:54:1, key origins/prog-script.ss program keyword anon 0/1 at origins/prog-script.ss:54:1 (generated)
+keyword ddr-maker definition macro at nowhere, made by origins/prog-script.ss:30:1, key origins/prog-script.ss program keyword ddr-maker 0/1 at origins/prog-script.ss:30:1 (generated)
+keyword def-def-rec definition macro at origins/prog-script.ss:24:16, no origin, key origins/prog-script.ss program keyword def-def-rec 0/1 at origins/prog-script.ss:24:16
+keyword def-mod-rec definition macro at origins/prog-script.ss:15:16, no origin, key origins/prog-script.ss program keyword def-mod-rec 0/1 at origins/prog-script.ss:15:16
+keyword def-rec definition macro at origins/prog-script.ss:34:16, no origin, key origins/prog-script.ss program keyword def-rec 0/1 at origins/prog-script.ss:34:16
+keyword gen definition macro at origins/prog-script.ss:38:19, no origin, key origins/prog-script.ss program keyword gen 0/1 at origins/prog-script.ss:38:19
+keyword gen-mac definition macro at nowhere, made by origins/prog-script.ss:33:1, key origins/prog-script.ss program keyword gen-mac 0/1 at origins/prog-script.ss:33:1 (generated)
+keyword gkw definition macro at nowhere, made by origins/prog-script.ss:14:1, key origins/prog-script.ss program keyword gkw 0/1 at origins/prog-script.ss:14:1 (generated)
+keyword gmod definition module at nowhere, made by origins/prog-script.ss:7:1, key origins/prog-script.ss program keyword gmod 0/1 at origins/prog-script.ss:7:1 (generated)
+keyword in-ctx local macro at nowhere, made by origins/prog-script.ss:66:18
+keyword lm-mod definition module at origins/prog-script.ss:61:11, no origin
+keyword lmac2 definition macro at origins/prog-script.ss:60:18, no origin
+keyword lr definition macro at origins/prog-script.ss:62:23, no origin
+keyword m3 definition module at origins/prog-script.ss:20:14, no origin, key origins/prog-script.ss program keyword m3 0/1 at origins/prog-script.ss:20:14
+keyword m4 definition module at origins/prog-script.ss:22:9, no origin, key origins/prog-script.ss program keyword m4 0/1 at origins/prog-script.ss:22:9
+keyword mk-kw definition macro at origins/prog-script.ss:9:16, no origin, key origins/prog-script.ss program keyword mk-kw 0/1 at origins/prog-script.ss:9:16
+keyword mk-m definition macro at origins/prog-script.ss:32:16, no origin, key origins/prog-script.ss program keyword mk-m 0/1 at origins/prog-script.ss:32:16
+keyword mk-mod definition macro at origins/prog-script.ss:2:16, no origin, key origins/prog-script.ss program keyword mk-mod 0/1 at origins/prog-script.ss:2:16
+keyword my-car definition macro at origins/prog-script.ss:44:16, no origin, key origins/prog-script.ss program keyword my-car 0/1 at origins/prog-script.ss:44:16
+keyword p-alias alias macro at origins/prog-script.ss:56:8, no origin
+keyword p4 definition macro at origins/prog-script.ss:22:42, no origin, key origins/prog-script.ss program keyword p4 0/1 at origins/prog-script.ss:22:42
+keyword pt3 definition macro at origins/prog-script.ss:20:17, no origin, key origins/prog-script.ss program keyword pt3 0/1 at origins/prog-script.ss:20:17
+keyword r2 definition macro at origins/prog-script.ss:7:29, no origin, key origins/prog-script.ss program keyword r2 0/1 at origins/prog-script.ss:7:29
+keyword r3 definition macro at origins/prog-script.ss:14:28, no origin
+keyword swap definition macro at origins/prog-script.ss:39:16, no origin, key origins/prog-script.ss program keyword swap 0/1 at origins/prog-script.ss:39:16
+keyword with-ctx definition macro at origins/prog-script.ss:48:16, no origin, key origins/prog-script.ss program keyword with-ctx 0/1 at origins/prog-script.ss:48:16
+keyword wrap-def definition macro at origins/prog-script.ss:36:16, no origin, key origins/prog-script.ss program keyword wrap-def 0/1 at origins/prog-script.ss:36:16
+keyword zz definition macro at origins/prog-script.ss:31:12, no origin, key origins/prog-script.ss program keyword zz 0/1 at origins/prog-script.ss:31:12
+reference at origins/prog-script.ss:11:18 -> x@origins/prog-script.ss:10:12
+reference at origins/prog-script.ss:14:2 -> keyword mk-kw@origins/prog-script.ss:9:16
+reference at origins/prog-script.ss:17:18 -> x@origins/prog-script.ss:16:12
+reference at origins/prog-script.ss:20:2 -> keyword def-mod-rec@origins/prog-script.ss:15:16
+reference at origins/prog-script.ss:21:9 -> keyword m3@origins/prog-script.ss:20:14
+reference at origins/prog-script.ss:22:13 -> origins/prog-script.ss program variable make-p4 0/1 at origins/prog-script.ss:22:22 (generated)
+reference at origins/prog-script.ss:23:9 -> keyword m4@origins/prog-script.ss:22:9
+reference at origins/prog-script.ss:26:18 -> x@origins/prog-script.ss:25:12
+reference at origins/prog-script.ss:30:2 -> keyword def-def-rec@origins/prog-script.ss:24:16
+reference at origins/prog-script.ss:31:2 -> keyword ddr-maker@made by origins/prog-script.ss:30:1
+reference at origins/prog-script.ss:32:46 -> x@origins/prog-script.ss:32:30
+reference at origins/prog-script.ss:33:2 -> keyword mk-m@origins/prog-script.ss:32:16
+reference at origins/prog-script.ss:38:11 -> keyword def-rec@origins/prog-script.ss:34:16
+reference at origins/prog-script.ss:38:2 -> keyword wrap-def@origins/prog-script.ss:36:16
+reference at origins/prog-script.ss:41:24 -> s@origins/prog-script.ss:41:21
+reference at origins/prog-script.ss:42:19 -> helper@origins/prog-script.ss:41:14
+reference at origins/prog-script.ss:42:26 -> stx@origins/prog-script.ss:40:12
+reference at origins/prog-script.ss:43:52 -> tmp@origins/prog-script.ss:43:25
+reference at origins/prog-script.ss:47:2 -> keyword swap@origins/prog-script.ss:39:16
+reference at origins/prog-script.ss:47:7 -> origins/prog-script.ss program variable p 0/1 at origins/prog-script.ss:45:9
+reference at origins/prog-script.ss:47:9 -> origins/prog-script.ss program variable q 0/1 at origins/prog-script.ss:46:9
+reference at origins/prog-script.ss:4:18 -> x@origins/prog-script.ss:3:12
+reference at origins/prog-script.ss:50:18 -> x@origins/prog-script.ss:49:12
+reference at origins/prog-script.ss:53:17 -> dv1@origins/prog-script.ss:53:17
+reference at origins/prog-script.ss:53:21 -> dv2@origins/prog-script.ss:53:21
+reference at origins/prog-script.ss:54:10 -> origins/prog-script.ss program variable am-x 0/1 at nowhere
+reference at origins/prog-script.ss:56:16 -> origins/prog-script.ss program variable p 0/1 at origins/prog-script.ss:45:9
+reference at origins/prog-script.ss:58:18 -> origins/prog-script.ss program variable p 0/1 at origins/prog-script.ss:45:9
+reference at origins/prog-script.ss:58:20 -> origins/prog-script.ss program variable pk 0/1 at origins/prog-script.ss:57:9
+reference at origins/prog-script.ss:61:19 -> lm-x@origins/prog-script.ss:61:33
+reference at origins/prog-script.ss:64:4 -> keyword lmac2@origins/prog-script.ss:60:18
+reference at origins/prog-script.ss:65:20 -> keyword gkw@made by origins/prog-script.ss:14:1
+reference at origins/prog-script.ss:65:26 -> origins/prog-script.ss program variable make-pt3 0/1 at origins/prog-script.ss:20:1 (generated)
+reference at origins/prog-script.ss:65:39 -> origins/prog-script.ss program variable make-zz 0/1 at origins/prog-script.ss:31:1 (generated)
+reference at origins/prog-script.ss:65:51 -> keyword gen-mac@made by origins/prog-script.ss:33:1
+reference at origins/prog-script.ss:65:61 -> origins/prog-script.ss program variable make-gen 0/1 at nowhere
+reference at origins/prog-script.ss:65:8 -> origins/prog-script.ss program variable make-p4 0/1 at origins/prog-script.ss:22:22 (generated)
+reference at origins/prog-script.ss:66:19 -> keyword with-ctx@origins/prog-script.ss:48:16
+reference at origins/prog-script.ss:66:29 -> keyword in-ctx@made by origins/prog-script.ss:66:18
+reference at origins/prog-script.ss:66:40 -> origins/prog-script.ss program variable dv1 0/1 at nowhere
+reference at origins/prog-script.ss:66:44 -> origins/prog-script.ss program variable dv2 0/1 at nowhere
+reference at origins/prog-script.ss:66:48 -> origins/prog-script.ss program variable am-x 0/1 at nowhere
+reference at origins/prog-script.ss:66:53 -> keyword p-alias@origins/prog-script.ss:56:8
+reference at origins/prog-script.ss:66:62 -> origins/prog-script.ss program variable body-fn 0/1 at origins/prog-script.ss:59:10
+reference at origins/prog-script.ss:66:72 -> origins/m/inner.sls (m inner) variable use-lmac 0/1 at origins/m/inner.sls:5:12
+reference at origins/prog-script.ss:66:8 -> keyword my-car@origins/prog-script.ss:44:16
+reference at origins/prog-script.ss:66:83 -> origins/m/inner.sls (m inner) keyword top-mac 0/1 at origins/m/inner.sls:4:18
+reference at origins/prog-script.ss:7:2 -> keyword mk-mod@origins/prog-script.ss:2:16
+reference at origins/prog-script.ss:8:9 -> keyword gmod@made by origins/prog-script.ss:7:1

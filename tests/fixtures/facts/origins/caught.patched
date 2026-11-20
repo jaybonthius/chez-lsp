@@ -1,0 +1,26 @@
+unresolved labels 0, unknown records 0, unpaired definitions 1
+binder body parameter at origins/caught.sps:13:11, no origin
+binder body parameter at origins/caught.sps:9:11, no origin
+binder c parameter at origins/caught.sps:4:13, no origin
+binder k parameter at origins/caught.sps:13:9, no origin
+binder k parameter at origins/caught.sps:18:9, no origin
+binder k parameter at origins/caught.sps:9:9, no origin
+binder n parameter at origins/caught.sps:13:32, no origin
+binder n parameter at origins/caught.sps:18:27, no origin
+binder n parameter at origins/caught.sps:9:32, no origin
+binder tried definition at origins/caught.sps:5:15, no origin
+binder x parameter at origins/caught.sps:11:12, no origin
+binder x parameter at origins/caught.sps:16:12, no origin
+binder x parameter at origins/caught.sps:3:12, no origin
+binder x parameter at origins/caught.sps:7:12, no origin
+keyword mk-kw2 definition macro at origins/caught.sps:15:16, no origin, key origins/caught.sps program keyword mk-kw2 0/1 at origins/caught.sps:15:16
+keyword mk-mod2 definition macro at origins/caught.sps:6:16, no origin, key origins/caught.sps program keyword mk-mod2 0/1 at origins/caught.sps:6:16
+keyword mk-outer definition macro at origins/caught.sps:10:16, no origin, key origins/caught.sps program keyword mk-outer 0/1 at origins/caught.sps:10:16
+keyword try-def definition macro at origins/caught.sps:2:16, no origin, key origins/caught.sps program keyword try-def 0/1 at origins/caught.sps:2:16
+reference at origins/caught.sps:12:18 -> x@origins/caught.sps:11:12
+reference at origins/caught.sps:14:12 -> keyword mk-mod2@origins/caught.sps:6:16
+reference at origins/caught.sps:14:2 -> keyword mk-outer@origins/caught.sps:10:16
+reference at origins/caught.sps:14:21 -> keyword try-def@origins/caught.sps:2:16
+reference at origins/caught.sps:17:18 -> x@origins/caught.sps:16:12
+reference at origins/caught.sps:19:2 -> keyword mk-kw2@origins/caught.sps:15:16
+reference at origins/caught.sps:8:18 -> x@origins/caught.sps:7:12

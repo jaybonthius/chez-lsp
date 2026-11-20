@@ -1,0 +1,53 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder g definition at coverage/prog.sps:17:10, no origin
+binder gen-fld definition at nowhere, made by coverage/prog.sps:6:1
+binder id parameter at coverage/prog.sps:14:76, no origin
+binder k parameter at coverage/prog.sps:23:55, no origin
+binder lm definition at coverage/prog.sps:18:32, no origin
+binder lookup parameter at coverage/prog.sps:14:46, no origin
+binder make-gen definition at nowhere, made by coverage/prog.sps:6:1
+binder mc definition at coverage/prog.sps:26:24, no origin
+binder x parameter at coverage/prog.sps:11:50, no origin
+binder x parameter at coverage/prog.sps:14:34, no origin
+binder x parameter at coverage/prog.sps:23:30, no origin
+binder y parameter at coverage/prog.sps:11:60, no origin
+binder z let at coverage/prog.sps:3:5, no origin
+keyword a local macro at nowhere, made by coverage/prog.sps:26:1
+keyword fl definition macro at coverage/prog.sps:16:16, no origin, key coverage/prog.sps program keyword fl 0/1 at coverage/prog.sps:16:16
+keyword gen definition macro at coverage/prog.sps:6:10, no origin, key coverage/prog.sps program keyword gen 0/1 at coverage/prog.sps:6:10
+keyword gen-mac definition macro at nowhere, made by coverage/prog.sps:24:1, key coverage/prog.sps program keyword gen-mac 0/1 at coverage/prog.sps:24:1 (generated)
+keyword get-prop definition macro at coverage/prog.sps:14:16, no origin, key coverage/prog.sps program keyword get-prop 0/1 at coverage/prog.sps:14:16
+keyword lm2 alias macro at coverage/prog.sps:21:8, no origin
+keyword local-mod definition module at coverage/prog.sps:18:9, no origin, key coverage/prog.sps program keyword local-mod 0/1 at coverage/prog.sps:18:9
+keyword meta-use definition macro at coverage/prog.sps:27:17, no origin, key coverage/prog.sps program keyword meta-use 0/1 at coverage/prog.sps:27:17
+keyword mk-m definition macro at coverage/prog.sps:23:16, no origin, key coverage/prog.sps program keyword mk-m 0/1 at coverage/prog.sps:23:16
+keyword uses-kw definition macro at coverage/prog.sps:11:16, no origin, key coverage/prog.sps program keyword uses-kw 0/1 at coverage/prog.sps:11:16
+reference at coverage/prog.sps:10:2 -> coverage/m/base.sls (m base) variable list-head-again 0/1 at coverage/m/base.sls:2:12
+reference at coverage/prog.sps:12:2 -> keyword uses-kw@coverage/prog.sps:11:16
+reference at coverage/prog.sps:13:18 -> coverage/m/mac.sls (m mac) keyword pt 0/1 at coverage/m/mac.sls:8:23
+reference at coverage/prog.sps:13:21 -> coverage/m/mac.sls (m mac) variable prop-key 0/1 at coverage/m/mac.sls:12:11
+reference at coverage/prog.sps:14:106 -> lookup@coverage/prog.sps:14:46
+reference at coverage/prog.sps:14:67 -> x@coverage/prog.sps:14:34
+reference at coverage/prog.sps:15:2 -> keyword get-prop@coverage/prog.sps:14:16
+reference at coverage/prog.sps:17:33 -> keyword fl@coverage/prog.sps:16:16
+reference at coverage/prog.sps:17:70 -> keyword fl@coverage/prog.sps:16:16
+reference at coverage/prog.sps:18:20 -> lm@coverage/prog.sps:18:32
+reference at coverage/prog.sps:19:9 -> keyword local-mod@coverage/prog.sps:18:9
+reference at coverage/prog.sps:1:39 -> coverage/m/mac.sls (m mac) keyword my-mac 0/1 at coverage/m/mac.sls:5:18
+reference at coverage/prog.sps:20:1 -> lm@coverage/prog.sps:18:32
+reference at coverage/prog.sps:21:12 -> lm@coverage/prog.sps:18:32
+reference at coverage/prog.sps:22:1 -> keyword lm2@coverage/prog.sps:21:8
+reference at coverage/prog.sps:23:46 -> x@coverage/prog.sps:23:30
+reference at coverage/prog.sps:24:2 -> keyword mk-m@coverage/prog.sps:23:16
+reference at coverage/prog.sps:25:2 -> keyword gen-mac@made by coverage/prog.sps:24:1
+reference at coverage/prog.sps:29:1 -> coverage/m/mac.sls (m mac) variable mod-reexport 0/1 at coverage/m/mac.sls:13:44
+reference at coverage/prog.sps:3:2 -> coverage/m/mac.sls (m mac) keyword my-mac 0/1 at coverage/m/mac.sls:5:18
+reference at coverage/prog.sps:3:9 -> z@coverage/prog.sps:3:5
+reference at coverage/prog.sps:4:2 -> coverage/m/mac.sls (m mac) variable helper 0/1 at coverage/m/mac.sls:9:12
+reference at coverage/prog.sps:5:2 -> coverage/m/mac.sls (m mac) variable helper 0/1 at coverage/m/mac.sls:9:12
+reference at coverage/prog.sps:6:2 -> coverage/m/mac.sls (m mac) keyword def-rec 0/1 at coverage/m/mac.sls:6:18
+reference at coverage/prog.sps:7:11 -> make-gen@made by coverage/prog.sps:6:1
+reference at coverage/prog.sps:7:2 -> gen-fld@made by coverage/prog.sps:6:1
+reference at coverage/prog.sps:8:2 -> coverage/m/mac.sls (m mac) variable pt-x 0/1 at coverage/m/mac.sls:8:3 (generated)
+reference at coverage/prog.sps:8:8 -> coverage/m/mac.sls (m mac) variable make-pt 0/1 at coverage/m/mac.sls:8:3 (generated)
+reference at coverage/prog.sps:9:2 -> coverage/m/mac.sls (m mac) keyword car-alias 0/1 at coverage/m/mac.sls:10:10

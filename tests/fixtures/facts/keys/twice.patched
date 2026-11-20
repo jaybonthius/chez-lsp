@@ -1,0 +1,29 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder g definition at keys/twice.sls:7:24, no origin, key keys/twice.sls (twice) variable g 0/2 at keys/twice.sls:7:24
+binder g definition at keys/twice.sls:8:24, no origin, key keys/twice.sls (twice) variable g 1/2 at keys/twice.sls:8:24
+binder g1 definition at keys/twice.sls:5:12, no origin, key keys/twice.sls (twice) variable g1 0/1 at keys/twice.sls:5:12
+binder g2 definition at keys/twice.sls:6:12, no origin, key keys/twice.sls (twice) variable g2 0/1 at keys/twice.sls:6:12
+binder get parameter at keys/twice.sls:4:47, no origin
+binder m1 definition at keys/twice.sls:7:37, no origin, key keys/twice.sls (twice) variable m1 0/1 at keys/twice.sls:7:37
+binder m2 definition at keys/twice.sls:8:37, no origin, key keys/twice.sls (twice) variable m2 0/1 at keys/twice.sls:8:37
+binder tmp definition at keys/twice.sls:4:67, no origin, key keys/twice.sls (twice) variable tmp 0/2 at keys/twice.sls:4:67
+binder tmp definition at keys/twice.sls:4:67, no origin, key keys/twice.sls (twice) variable tmp 1/2 at keys/twice.sls:4:67
+binder use-tmp definition at keys/twice.sls:9:12, no origin, key keys/twice.sls (twice) variable use-tmp 0/1 at keys/twice.sls:9:12
+keyword anon definition module at nowhere, made by keys/twice.sls:7:3, key keys/twice.sls (twice) keyword anon 0/2 at keys/twice.sls:7:3 (generated)
+keyword anon definition module at nowhere, made by keys/twice.sls:8:3, key keys/twice.sls (twice) keyword anon 1/2 at keys/twice.sls:8:3 (generated)
+keyword def-tmp definition macro at keys/twice.sls:4:18, no origin, key keys/twice.sls (twice) keyword def-tmp 0/1 at keys/twice.sls:4:18
+reference at keys/twice.sls:2:11 -> use-tmp@keys/twice.sls:9:12
+reference at keys/twice.sls:2:19 -> g1@keys/twice.sls:5:12
+reference at keys/twice.sls:2:22 -> g2@keys/twice.sls:6:12
+reference at keys/twice.sls:4:88 -> tmp@keys/twice.sls:4:67
+reference at keys/twice.sls:4:88 -> tmp@keys/twice.sls:4:67
+reference at keys/twice.sls:5:4 -> keyword def-tmp@keys/twice.sls:4:18
+reference at keys/twice.sls:6:4 -> keyword def-tmp@keys/twice.sls:4:18
+reference at keys/twice.sls:7:12 -> m1@keys/twice.sls:7:37
+reference at keys/twice.sls:7:40 -> g@keys/twice.sls:7:24
+reference at keys/twice.sls:8:12 -> m2@keys/twice.sls:8:37
+reference at keys/twice.sls:8:40 -> g@keys/twice.sls:8:24
+reference at keys/twice.sls:9:28 -> g1@keys/twice.sls:5:12
+reference at keys/twice.sls:9:33 -> g2@keys/twice.sls:6:12
+reference at keys/twice.sls:9:37 -> m1@keys/twice.sls:7:37
+reference at keys/twice.sls:9:40 -> m2@keys/twice.sls:8:37

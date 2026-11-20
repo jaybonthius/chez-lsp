@@ -1,0 +1,11 @@
+(import (chezscheme))
+(define-syntax sum-non-else
+  (lambda (s)
+    (syntax-case s ()
+      [(k id ...)
+       (let ([ids (sort (lambda (x y) (string<? (symbol->string (syntax->datum x)) (symbol->string (syntax->datum y))))
+                        #'(id ...))])
+         (with-syntax ([(v ...) (filter (lambda (i) (not (free-identifier=? i #'else))) ids)])
+           #'(+ v ...)))])))
+(define (f) (let ([a 1] [b 2]) (sum-non-else a b)))
+(write (f))

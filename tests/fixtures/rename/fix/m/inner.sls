@@ -1,0 +1,5 @@
+(library (m inner)
+  (export use-lmac top-mac)
+  (import (chezscheme))
+  (define-syntax top-mac (syntax-rules () [(_ x) x]))
+  (define (use-lmac) (let () (define-syntax lmac (syntax-rules () [(_) 2])) (lmac))))

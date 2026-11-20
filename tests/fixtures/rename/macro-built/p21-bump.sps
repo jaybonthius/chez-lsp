@@ -1,0 +1,5 @@
+(import (chezscheme))
+(define x 1)
+(define-syntax bump (lambda (s) (syntax-case s () [(k) (datum->syntax #'k '(set! x 5))])))
+(define (f) (let ([x 2]) (bump) x))
+(display (list (f) x))

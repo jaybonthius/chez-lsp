@@ -1,0 +1,5 @@
+(import (chezscheme))
+(define (size lst) (let ([n (length lst)]) n))
+(define (bad x x) x)
+(define (h v) (list v (lambda (y y) y)))
+(display (size '(1 2 3)))

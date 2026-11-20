@@ -1,0 +1,35 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder b parameter at coverage/m/mac.sls:5:50, no origin
+binder f parameter at coverage/m/mac.sls:7:31, no origin
+binder helper definition at coverage/m/mac.sls:9:12, no origin, key coverage/m/mac.sls (m mac) variable helper 0/1 at coverage/m/mac.sls:9:12
+binder make-pt definition at nowhere, made by coverage/m/mac.sls:8:3, key coverage/m/mac.sls (m mac) variable make-pt 0/1 at coverage/m/mac.sls:8:3 (generated)
+binder mod-reexport definition at coverage/m/mac.sls:13:44, no origin, key coverage/m/mac.sls (m mac) variable mod-reexport 0/1 at coverage/m/mac.sls:13:44
+binder n parameter at coverage/m/mac.sls:5:46, no origin
+binder name parameter at coverage/m/mac.sls:7:26, no origin
+binder prop-key definition at coverage/m/mac.sls:12:11, no origin, key coverage/m/mac.sls (m mac) variable prop-key 0/1 at coverage/m/mac.sls:12:11
+binder pt-x definition at nowhere, made by coverage/m/mac.sls:8:3, key coverage/m/mac.sls (m mac) variable pt-x 0/1 at coverage/m/mac.sls:8:3 (generated)
+binder pt-y definition at nowhere, made by coverage/m/mac.sls:8:3, key coverage/m/mac.sls (m mac) variable pt-y 0/1 at coverage/m/mac.sls:8:3 (generated)
+binder pt? definition at nowhere, made by coverage/m/mac.sls:8:3, key coverage/m/mac.sls (m mac) variable pt? 0/1 at coverage/m/mac.sls:8:3 (generated)
+binder v parameter at coverage/m/mac.sls:5:48, no origin
+binder x parameter at coverage/m/mac.sls:9:19, no origin
+keyword car-alias alias macro at coverage/m/mac.sls:10:10, no origin
+keyword def-rec definition macro at coverage/m/mac.sls:6:18, no origin, key coverage/m/mac.sls (m mac) keyword def-rec 0/1 at coverage/m/mac.sls:6:18
+keyword kw definition macro at coverage/m/mac.sls:11:18, no origin, key coverage/m/mac.sls (m mac) keyword kw 0/1 at coverage/m/mac.sls:11:18
+keyword mod-inner definition module at coverage/m/mac.sls:13:11, no origin, key coverage/m/mac.sls (m mac) keyword mod-inner 0/1 at coverage/m/mac.sls:13:11
+keyword my-mac definition macro at coverage/m/mac.sls:5:18, no origin, key coverage/m/mac.sls (m mac) keyword my-mac 0/1 at coverage/m/mac.sls:5:18
+keyword pt definition macro at coverage/m/mac.sls:8:23, no origin, key coverage/m/mac.sls (m mac) keyword pt 0/1 at coverage/m/mac.sls:8:23
+reference at coverage/m/mac.sls:13:22 -> mod-reexport@coverage/m/mac.sls:13:44
+reference at coverage/m/mac.sls:14:11 -> keyword mod-inner@coverage/m/mac.sls:13:11
+reference at coverage/m/mac.sls:2:11 -> keyword my-mac@coverage/m/mac.sls:5:18
+reference at coverage/m/mac.sls:2:18 -> keyword def-rec@coverage/m/mac.sls:6:18
+reference at coverage/m/mac.sls:2:26 -> coverage/m/mac.sls (m mac) variable make-pt 0/1 at coverage/m/mac.sls:8:3 (generated)
+reference at coverage/m/mac.sls:2:34 -> coverage/m/mac.sls (m mac) variable pt? 0/1 at coverage/m/mac.sls:8:3 (generated)
+reference at coverage/m/mac.sls:2:38 -> coverage/m/mac.sls (m mac) variable pt-x 0/1 at coverage/m/mac.sls:8:3 (generated)
+reference at coverage/m/mac.sls:2:43 -> keyword pt@coverage/m/mac.sls:8:23
+reference at coverage/m/mac.sls:2:55 -> helper@coverage/m/mac.sls:9:12
+reference at coverage/m/mac.sls:2:69 -> keyword car-alias@coverage/m/mac.sls:10:10
+reference at coverage/m/mac.sls:2:79 -> keyword kw@coverage/m/mac.sls:11:18
+reference at coverage/m/mac.sls:2:82 -> prop-key@coverage/m/mac.sls:12:11
+reference at coverage/m/mac.sls:3:11 -> mod-reexport@coverage/m/mac.sls:13:44
+reference at coverage/m/mac.sls:3:24 -> coverage/m/base.sls (m base) variable list-head-again 0/1 at coverage/m/base.sls:2:12
+reference at coverage/m/mac.sls:9:22 -> x@coverage/m/mac.sls:9:19

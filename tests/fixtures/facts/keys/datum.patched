@@ -1,0 +1,8 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+binder k parameter at keys/datum.sls:7:11, no origin
+binder name parameter at keys/datum.sls:7:13, no origin
+binder next parameter at keys/datum.sls:8:25, no origin
+binder x parameter at keys/datum.sls:5:14, no origin
+keyword def-counter definition macro at keys/datum.sls:4:18, no origin, key keys/datum.sls (datum) keyword def-counter 0/1 at keys/datum.sls:4:18
+reference at keys/datum.sls:2:11 -> keyword def-counter@keys/datum.sls:4:18
+reference at keys/datum.sls:6:20 -> x@keys/datum.sls:5:14

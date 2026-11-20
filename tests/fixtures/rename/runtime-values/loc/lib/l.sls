@@ -1,0 +1,11 @@
+(library (l)
+  (export where pair)
+  (import (chezscheme))
+  (define (twice aa) (* 2 aa))
+  (define-syntax here
+    (lambda (x)
+      (syntax-case x ()
+        [(_) #`(quote #,(annotation-source (syntax->annotation x)))])))
+  (define-values (one two) (values 1 2))
+  (define (where) (let ([s (here)]) (list (source-object-bfp s) (twice one) two)))
+  (define (pair) (guard (c [#t (condition-message c)]) (let-values ([(a b) (values 1)]) a))))

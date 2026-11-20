@@ -1,0 +1,15 @@
+(library (m mac)
+  (export my-mac def-rec make-pt pt? pt-x pt (rename (helper aide)) car-alias kw prop-key
+          mod-reexport list-head-again meta-k)
+  (import (chezscheme) (only (m base) list-head-again))
+  (define-syntax my-mac (syntax-rules () [(_ n v b) (let ([n v]) b)]))
+  (define-syntax def-rec
+    (syntax-rules () [(_ name f) (define-record-type name (fields f))]))
+  (define-record-type pt (fields x y))
+  (define (helper x) x)
+  (alias car-alias car)
+  (define-syntax kw (syntax-rules ()))
+  (define prop-key #f)
+  (module mod-inner (mod-reexport) (define mod-reexport 1))
+  (import mod-inner)
+  (meta define meta-k 5))

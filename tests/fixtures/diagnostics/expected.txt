@@ -1,0 +1,5 @@
+FIXTURES/err.sls:4:16: error: attempt to reference unbound identifier undefined-x [unbound-identifier]
+FIXTURES/readerr.ss:2:23: error: invalid sharp-sign prefix #< [read-error]
+FIXTURES/warn.sls:4:15: warning: possible incorrect argument count in call (car 1 2) [argument-count]
+FIXTURES/warn.sls:5:18: warning: incorrect argument count in call (h 1): h accepts 0 [argument-count]
+FIXTURES/warn.sls:5:24: warning: incorrect argument count in call (h2): h2 accepts 1 [argument-count]

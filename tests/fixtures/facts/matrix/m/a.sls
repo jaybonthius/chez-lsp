@@ -1,0 +1,21 @@
+(library (m a)
+  (export helper my-mac pt make-pt pt-x pt? swap! counter-get
+          (rename (inner-f exported-f)) gm)
+  (import (chezscheme))
+  (define (helper x) (* x 2))
+  (define-syntax my-mac (syntax-rules () [(_ n v b) (let ([n v]) b)]))
+  (define-record-type pt (fields x (mutable y)))
+  (define counter 0)
+  (define (counter-get) (set! counter (+ counter 1)) counter)
+  (define-syntax swap!
+    (lambda (stx)
+      (syntax-case stx ()
+        [(_ a b) (identifier? #'a)
+         #'(let ([tmp a]) (set! a b) (set! b tmp))])))
+  (define (inner-f) 'inner)
+  (meta define (gen-name s) (string->symbol (string-append "g-" (symbol->string s))))
+  (define-syntax gm
+    (lambda (stx)
+      (syntax-case stx ()
+        [(k id) (with-syntax ([n (datum->syntax #'k (gen-name (syntax->datum #'id)))])
+                  #''n)]))))

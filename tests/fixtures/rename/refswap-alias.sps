@@ -1,0 +1,11 @@
+(import (chezscheme))
+(define (top p) 'top)
+(alias a top)
+(alias b top)
+(define-syntax m
+  (lambda (s)
+    (syntax-case s ()
+      [(k) (with-syntax ([x (datum->syntax #'k 'a)] [y (datum->syntax #'k 'b)])
+             #'(list (x 1) (y 2)))])))
+(define (f) (let ([a (lambda (p) 'local)]) (m)))
+(write (f))

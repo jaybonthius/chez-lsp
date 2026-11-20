@@ -1,0 +1,45 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+assignment at matrix/prog.sps:5:11 -> v@matrix/prog.sps:2:9
+binder a let at matrix/prog.sps:15:8, no origin
+binder b let at matrix/prog.sps:15:14, no origin
+binder e parameter at matrix/prog.sps:7:46, no origin
+binder f definition at matrix/prog.sps:3:10, no origin
+binder g definition at matrix/prog.sps:9:10, no origin
+binder hidden definition at matrix/prog.sps:21:43, no origin
+binder inc-def definition at matrix/inc.ss:1:9, no origin
+binder k parameter at matrix/inc.ss:1:26, no origin
+binder kp definition at matrix/prog.sps:24:9, no origin
+binder mexp definition at matrix/prog.sps:21:27, no origin
+binder p definition at matrix/prog.sps:12:9, no origin
+binder q parameter at matrix/prog.sps:3:12, no origin
+binder v definition at matrix/prog.sps:2:9, no origin
+binder w let at matrix/prog.sps:4:10, no origin
+binder x parameter at matrix/prog.sps:10:49, no origin
+binder z let at matrix/prog.sps:6:13, no origin
+reference at matrix/inc.ss:1:32 -> k@matrix/inc.ss:1:26
+reference at matrix/inc.ss:1:34 -> v@matrix/prog.sps:2:9
+reference at matrix/prog.sps:11:14 -> v@matrix/prog.sps:2:9
+reference at matrix/prog.sps:12:12 -> matrix/m/a.sls (m a) variable make-pt 0/1 at nowhere
+reference at matrix/prog.sps:13:2 -> matrix/m/a.sls (m a) variable pt-x 0/1 at nowhere
+reference at matrix/prog.sps:13:7 -> p@matrix/prog.sps:12:9
+reference at matrix/prog.sps:14:2 -> matrix/m/a.sls (m a) variable pt? 0/1 at nowhere
+reference at matrix/prog.sps:14:6 -> p@matrix/prog.sps:12:9
+reference at matrix/prog.sps:15:27 -> a@matrix/prog.sps:15:8
+reference at matrix/prog.sps:15:29 -> b@matrix/prog.sps:15:14
+reference at matrix/prog.sps:15:38 -> a@matrix/prog.sps:15:8
+reference at matrix/prog.sps:15:40 -> b@matrix/prog.sps:15:14
+reference at matrix/prog.sps:16:2 -> matrix/m/a.sls (m a) variable inner-f 0/1 at matrix/m/a.sls:15:12
+reference at matrix/prog.sps:17:2 -> matrix/m/a.sls (m a) variable counter-get 0/1 at matrix/m/a.sls:9:12
+reference at matrix/prog.sps:20:11 -> v@matrix/prog.sps:2:9
+reference at matrix/prog.sps:20:15 -> f@matrix/prog.sps:3:10
+reference at matrix/prog.sps:23:1 -> mexp@matrix/prog.sps:21:27
+reference at matrix/prog.sps:29:1 -> inc-def@matrix/inc.ss:1:9
+reference at matrix/prog.sps:30:6 -> p@matrix/prog.sps:12:9
+reference at matrix/prog.sps:4:13 -> matrix/m/a.sls (m a) variable helper 0/1 at matrix/m/a.sls:5:12
+reference at matrix/prog.sps:4:20 -> q@matrix/prog.sps:3:12
+reference at matrix/prog.sps:5:16 -> v@matrix/prog.sps:2:9
+reference at matrix/prog.sps:5:18 -> w@matrix/prog.sps:4:10
+reference at matrix/prog.sps:6:20 -> z@matrix/prog.sps:6:13
+reference at matrix/prog.sps:6:22 -> w@matrix/prog.sps:4:10
+reference at matrix/prog.sps:6:24 -> v@matrix/prog.sps:2:9
+reference at matrix/prog.sps:8:15 -> f@matrix/prog.sps:3:10

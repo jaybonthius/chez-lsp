@@ -1,0 +1,8 @@
+(library (err)
+  (export f g h)
+  (import (chezscheme))
+  (define (f) (undefined-x 1))
+  (define (g) (undefined-y 2))
+  (define (h) (car 1 2))
+  (define (k) (if))
+  (define (j) (let ([x 1]) (lambda (x x) x))))

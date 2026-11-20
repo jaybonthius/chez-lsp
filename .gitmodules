@@ -1,0 +1,5 @@
+[submodule "lib/ChezScheme"]
+	path = lib/ChezScheme
+	url = https://github.com/jaybonthius/ChezScheme.git
+	branch = expand-observer
+	shallow = true

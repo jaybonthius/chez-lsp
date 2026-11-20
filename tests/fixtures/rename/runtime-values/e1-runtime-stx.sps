@@ -1,0 +1,5 @@
+(import (chezscheme))
+(define x 'outer)
+(define top-x #'x)
+(define (f a) (list a (free-identifier=? #'x top-x)))
+(write (f 1))

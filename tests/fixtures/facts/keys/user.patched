@@ -1,0 +1,4 @@
+unresolved labels 0, unknown records 0, unpaired definitions 0
+reference at keys/user.sps:2:17 -> keys/twice.sls (twice) variable use-tmp 0/1 at keys/twice.sls:9:12
+reference at keys/user.sps:2:27 -> keys/twice.sls (twice) variable g1 0/1 at keys/twice.sls:5:12
+reference at keys/user.sps:2:32 -> keys/twice.sls (twice) variable g2 0/1 at keys/twice.sls:6:12

@@ -1,0 +1,11 @@
+(import (chezscheme))
+(define-syntax color (lambda (x) (syntax-violation 'color "key only" x)))
+(define a 1)
+(define-property a color 'red)
+(define-syntax color-of
+  (lambda (s)
+    (lambda (lookup)
+      (syntax-case s ()
+        [(k id) (datum->syntax #'k (list 'quote (lookup #'id #'color)))]))))
+(define (f) (let ([b 2]) (list b (color-of a))))
+(write (f))
