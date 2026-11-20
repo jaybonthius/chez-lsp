@@ -156,7 +156,7 @@
 
   (define (root-rule layout path)
     (case (project-layout-source layout)
-      [(explicit) "its directory is configured in .chez-tools"]
+      [(explicit) "its directory is configured in .cz"]
       [(akku) "its directory is Akku's .akku/lib"]
       [else
        (let ([f (find (lambda (f) (and (library-file-root f) (string=? (library-file-path f) path)))

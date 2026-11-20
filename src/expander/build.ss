@@ -48,7 +48,7 @@
 
 (define (build-failure fmt . args)
   (let ([err (console-error-port)])
-    (fprintf err "chez-lsp-build-expander: ~?\n" fmt args)
+    (fprintf err "czlsp-build-expander: ~?\n" fmt args)
     (flush-output-port err)
     (exit 1)))
 
@@ -99,4 +99,4 @@
          (display key)
          (newline)
          (exit 0))]
-      [else (build-failure "usage: chez-lsp-build-expander [--memory BYTES] SRC EXPANDER-DIRECTORY")])))
+      [else (build-failure "usage: czlsp-build-expander [--memory BYTES] SRC EXPANDER-DIRECTORY")])))

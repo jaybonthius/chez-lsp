@@ -1,11 +1,11 @@
 (import (chezscheme) (check) (programs) (hazards))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 
 (define (output r) (utf8->string (program-output r)))
 
 (define (findings name entries . options)
-  (let* ([p (make-project name (cons (cons ".chez-tools" "(root)\n") entries))]
+  (let* ([p (make-project name (cons (cons ".cz" "(root)\n") entries))]
          [r (run-program linter (append options (list (project-root p))) (project-root p) 240)]
          [lines (let loop ([s (output r)] [acc '()])
                   (let ([nl (let find ([i 0]) (cond [(= i (string-length s)) #f] [(char=? (string-ref s i) #\newline) i] [else (find (+ i 1))]))])
@@ -168,7 +168,7 @@
       '("a.sls:4:16: hint: the parameter y is never used [unused-parameter]"
         "a.sls:4:36: hint: q is bound but never used [unused-values-binding]")
       (findings "lint-parameters-on"
-        (cons (cons ".chez-tools" "(root)\n(lint (enable unused-parameter unused-values-binding))\n") entries)))))
+        (cons (cons ".cz" "(root)\n(lint (enable unused-parameter unused-values-binding))\n") entries)))))
 
 (test "error, assertion-violation, warning and syntax-violation are reported with a format directive in a message the user wrote"
   (check-equal?
@@ -348,7 +348,7 @@
         "a.sls:17:15: warning: this clause catches every condition, so a bug becomes a default; name the conditions it can handle [catch-all-guard]"
         "a.sls:19:5: warning: a foreign call without __collect_safe holds up every other thread's garbage collection until it returns; declare it __collect_safe if it may block [thread-hazards]")
       (findings "lint-off-default-on"
-        (cons (cons ".chez-tools"
+        (cons (cons ".cz"
                     "(root)\n(lint (enable shadowed-standard-name catch-all-guard if-to-when if-boolean if-begin old-define-record mutex-pairing thread-hazards))\n")
               entries)))))
 

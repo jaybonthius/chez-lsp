@@ -48,7 +48,7 @@
     (unless (file-directory? dir) (mkdir dir))
     (write-stub-documentation! (string-append dir "/documentation-stub.sls"))
     ;; The program writes the data on request, so the optimizer cannot drop it.
-    (call-with-output-file (string-append dir "/chez-lsp-with-documentation.sps")
+    (call-with-output-file (string-append dir "/czlsp-with-documentation.sps")
       (lambda (out)
         (for-each (lambda (form) (write form out) (newline out))
           '((import (chezscheme) (lsp server) (documentation-stub))
@@ -59,14 +59,14 @@
                    [compile-imported-libraries #t]
                    [generate-wpo-files #t]
                    [compile-file-message #f])
-      (compile-program (string-append dir "/chez-lsp-with-documentation.sps"))
+      (compile-program (string-append dir "/czlsp-with-documentation.sps"))
       ;; Linked as build.ss links the programs, without type recovery, which
       ;; fails inside compile-whole-program on Chez 10.4.1 for this server.
       (let ([left (parameterize ([enable-type-recovery #f])
-                    (compile-whole-program (string-append dir "/chez-lsp-with-documentation.wpo")
-                      (string-append dir "/chez-lsp-with-documentation-linked.so") #f))])
+                    (compile-whole-program (string-append dir "/czlsp-with-documentation.wpo")
+                      (string-append dir "/czlsp-with-documentation-linked.so") #f))])
         (unless (null? left) (errorf 'lsp-perf "libraries left to run time: ~s" left))))
-    (string-append dir "/chez-lsp-with-documentation-linked.so")))
+    (string-append dir "/czlsp-with-documentation-linked.so")))
 
 (define (initialize-latency program)
   (let ([start (current-time 'time-monotonic)])
@@ -77,7 +77,7 @@
         (lambda () (stop-server! c))))))
 
 (let ([program (build-stub-server!)])
-  (let ([plain (map (lambda (i) (initialize-latency "build/bin/chez-lsp.so")) (iota 7))]
+  (let ([plain (map (lambda (i) (initialize-latency "build/bin/czlsp.so")) (iota 7))]
         [with-data (map (lambda (i) (initialize-latency program)) (iota 7))])
     (gate! "initialize after process start, with the documentation data the server links (median of 7)"
       (median plain) 200)
@@ -97,7 +97,7 @@
 ;; Each change inserts a space at the start, so every version is new text
 ;; that reads like the one before.
 (define (diagnostics-latency text)
-  (let ([c (start-server '())] [uri "file:///tmp/chez-tools-perf/perf.ss"])
+  (let ([c (start-server '())] [uri "file:///tmp/cz-perf/perf.ss"])
     (dynamic-wind
       void
       (lambda ()

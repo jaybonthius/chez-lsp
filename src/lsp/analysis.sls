@@ -258,7 +258,7 @@
 
   (define (ambiguous-library-diagnostic name files start end)
     (make-diagnostic 'ambiguous-library (severity error) start end
-      (format "(~{~a~^ ~}) is supplied by more than one library root, so it is not resolved: ~{~a~^, ~}; choose one with library-directories in .chez-tools, or exclude the others"
+      (format "(~{~a~^ ~}) is supplied by more than one library root, so it is not resolved: ~{~a~^, ~}; choose one with library-directories in .cz, or exclude the others"
         name (map (lambda (f) (format "~a in ~a" (library-file-path f) (library-file-root f))) files))
       (map (lambda (f)
              (make-related (library-file-path f) (library-file-start f) (library-file-end f)

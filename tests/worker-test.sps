@@ -6,7 +6,7 @@
 
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
-(define program (string-append (current-directory) "/build/bin/chez-lsp-worker.so"))
+(define program (string-append (current-directory) "/build/bin/czlsp-worker.so"))
 
 (define (next-event events)
   (let ([e (mailbox-take! events (deadline-after 20))])
@@ -74,7 +74,7 @@
 (define bom (string #\xFEFF))
 
 (define decoding-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "bom.sls" (string-append bom "(library (bom) (export b) (import (chezscheme)) (define (b) \"\x3BB;\"))\n"))
         (cons "crlf.sls" "(library (crlf)\r\n  (export c)\r\n  (import (chezscheme))\r\n  (define (c) 2))\r\n")
         (cons "importer.sls" "(library (importer) (export f) (import (chezscheme) (bom) (crlf) (bad)) (define (f) (list (b) (c) (bad))))\n")))
@@ -109,7 +109,7 @@
     (remove-project! p)))
 
 (define warm-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f x) x))\n")
         (cons "lib/b.sls" "(library (lib b) (export g) (import (chezscheme) (lib a)) (define (g) (f 1 2)))\n")
         (cons "one.sls" "(library (one) (export h) (import (chezscheme) (lib a)) (define (h) (f) (car 1 2)))\n")
@@ -141,7 +141,7 @@
 
 (test "a file that changes between Chez's read and the worker's asks for a retry, and fails the retry"
   (let ([p (make-project "worker-changed"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "lib/slow.sls" slow-dependency)
                    (cons "main.sls" "(library (main) (export) (import (chezscheme) (lib slow)))\n")))])
     (for-each
@@ -164,7 +164,7 @@
 
 (test "standard error is logged whole, character by character, up to its limit in each analysis"
   (let ([p (make-project "worker-errors"
-             (list (cons ".chez-tools" "(root)\n") (cons "a.sls" (flooding-library "a")) (cons "b.sls" (flooding-library "b"))))]
+             (list (cons ".cz" "(root)\n") (cons "a.sls" (flooding-library "a")) (cons "b.sls" (flooding-library "b"))))]
         [lines '()] [m (make-mutex)])
     (define (logged) (with-mutex m lines))
     (define (discards) (length (filter (lambda (l) (contains? "further standard error output of this analysis is discarded" l)) (logged))))
@@ -184,7 +184,7 @@
 
 (test "output printed during an analysis is cut at 64 KiB of UTF-8"
   (let ([p (make-project "worker-output"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "a.sls" "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (display (make-string 40000 #\\x3BB)) (newline) #'1))\n  (define v (m)))\n")))]
         [lines '()] [m (make-mutex)])
     (let-values ([(w events config) (start-logging p (lambda (line) (with-mutex m (set! lines (cons line lines)))))])
@@ -201,7 +201,7 @@
 (define (open-descriptors) (length (directory-list "/proc/self/fd")))
 
 (test "a worker that cannot be started leaves no descriptor open"
-  (let* ([p (make-project "worker-unstartable" (list (cons ".chez-tools" "(root)\n")))]
+  (let* ([p (make-project "worker-unstartable" (list (cons ".cz" "(root)\n")))]
          [config (find-project-config (project-file p "x") (project-root p))]
          [layout (compute-project-layout config #f)])
     (remove-project! p)
@@ -212,7 +212,7 @@
 ;; Only loading a patched expander can be slow before a worker reports its
 ;; expander; a stock worker has the whole start-up time for its hello.
 (test "a stock worker's first deadline is the hello's"
-  (let* ([p (make-project "worker-stock-deadline" (list (cons ".chez-tools" "(root)\n")))]
+  (let* ([p (make-project "worker-stock-deadline" (list (cons ".cz" "(root)\n")))]
          [config (find-project-config (project-file p "x") (project-root p))]
          [events (make-mailbox)]
          [w (start-worker program config (compute-project-layout config #f) #f events (lambda (line) (void)))]
@@ -229,7 +229,7 @@
 ;; before both.
 (test "a failed preload whose exit is handled before its hello stays dead, with one failure"
   (let* ([p (make-project "worker-preload-order"
-              (list (cons ".chez-tools" "(root) (preload \"p.ss\")\n") (cons "p.ss" "(car '())\n")))]
+              (list (cons ".cz" "(root) (preload \"p.ss\")\n") (cons "p.ss" "(car '())\n")))]
          [config (find-project-config (project-file p "x") (project-root p))]
          [events (make-mailbox)]
          [w (start-worker program config (compute-project-layout config #f) #f events (lambda (line) (void)))]
@@ -276,7 +276,7 @@
 
 (test "an included file is reported with the text the run read from disk, though the server gave an overlay for it"
   (let ([p (make-project "worker-include-overlay"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "frag.ss" "(define (g) 1)\n")
                    (cons "main.sps" "(import (chezscheme))\n(include \"frag.ss\")\n(display (g))\n")))])
     (let-values ([(w events config hello) (start p)])

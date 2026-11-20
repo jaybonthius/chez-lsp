@@ -20,7 +20,7 @@
 
 (let ([dir (s-directory)])
   (if (not dir)
-      (printf "formatting performance: skipped, no corpus in CHEZ_TOOLS_CORPORA holds Chez's s/read.ss\n")
+      (printf "formatting performance: skipped, no corpus in CZ_CORPORA holds Chez's s/read.ss\n")
       (let* ([files (filter (lambda (p) (equal? (path-extension p) "ss")) (corpus-files (string-append dir "/s")))]
              [texts (map read-source-file files)]
              [s (fold-left (lambda (best s) (if (> (text-line-count (make-text s)) (text-line-count (make-text best))) s best))
@@ -28,7 +28,7 @@
              [lines (text-line-count (make-text s))])
         ;; Each request follows a change, as when typing, so the document's
         ;; text is read again before it is answered.
-        (let ([client (start-server '())] [uri (path->uri (string-append "/tmp/chez-tools-format-perf-" (number->string (process-id)) ".ss"))])
+        (let ([client (start-server '())] [uri (path->uri (string-append "/tmp/cz-format-perf-" (number->string (process-id)) ".ss"))])
           (dynamic-wind
             void
             (lambda ()

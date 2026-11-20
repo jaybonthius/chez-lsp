@@ -21,13 +21,13 @@
 
 (define project
   (make-project "analysis-perf"
-    (list (cons ".chez-tools"
+    (list (cons ".cz"
             (format "(root) (library-directories \".\" ~s ~s ~s)\n" source
               (string-append (getenv "ANALYSIS_DIR") "/src") (string-append (getenv "FMT_DIR") "/src"))))))
 
 (define config (find-project-config (project-file project "x") (project-root project)))
 
-(define program (string-append (current-directory) "/build/bin/chez-lsp-worker.so"))
+(define program (string-append (current-directory) "/build/bin/czlsp-worker.so"))
 
 (define (spawn-to-hello)
   (let* ([events (make-mailbox)] [start (current-time 'time-monotonic)]
@@ -97,16 +97,16 @@
 ;; The bound is three seconds for every three thousand lines, the target for
 ;; an ordinary library project linted with two workers.
 (let* ([dir (string-append source "/lsp")] [lines (source-lines dir)]
-       [r (run-program (string-append (current-directory) "/build/bin/chez-lint.so")
-            (list "--jobs" "2" "--config" (project-file project ".chez-tools") dir) (project-root project) 300)])
-  (gate! (format "chez-lint --jobs 2 over this repository's ~a lines of libraries" lines)
+       [r (run-program (string-append (current-directory) "/build/bin/czlint.so")
+            (list "--jobs" "2" "--config" (project-file project ".cz") dir) (project-root project) 300)])
+  (gate! (format "czlint --jobs 2 over this repository's ~a lines of libraries" lines)
     (* 1000 (program-seconds r)) (* 3000 (/ lines 3000.0))))
 
 ;; Each library has a body of some length, as real files do, so the cold
 ;; time includes reading past the header.
 (define layout-project
   (make-project "layout-perf"
-    (cons (cons ".chez-tools" "(root)\n")
+    (cons (cons ".cz" "(root)\n")
           (apply append
             (map (lambda (d)
                    (map (lambda (f)

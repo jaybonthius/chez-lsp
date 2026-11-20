@@ -39,7 +39,7 @@
 (define (rewrite! p name text) (write-project-file! p name text))
 
 (define two-libraries
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/dep.sls" "(library (lib dep) (export d) (import (chezscheme)) (define (d x) x))\n")
         (cons "main.sls" "(library (main) (export g) (import (chezscheme) (lib dep)) (define (g) (d 1)))\n")))
 
@@ -70,7 +70,7 @@
 
 (test "an include's diagnostics are its includer's contribution, also while it is open, and go when the includer closes"
   (let ([p (make-project "include"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "inc.ss" "(define (h) (car 1 2))\n")
                    (cons "prog.sps" "(import (chezscheme))\n(include \"inc.ss\")\n(h)\n")))])
     (with-server (c)
@@ -94,7 +94,7 @@
 
 (test "an include written relative to the project root keeps the worker warm and is reported under its full path"
   (let ([p (make-project "relative-include"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "src/a/b.sls" "(library (a b) (export f) (import (chezscheme)) (include \"./src/a/inc.ss\"))\n")
                    (cons "src/a/inc.ss" "(define (f) (car 1 2))\n")))])
     (with-server (c)
@@ -111,7 +111,7 @@
 
 (test "a library Akku installs as a link to the project's file keeps the worker warm"
   (let ([p (make-project "akku-link"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "src/a/b.sls" "(library (a b) (export f) (import (chezscheme)) (define (f) (car 1 2)))\n")))])
     (system (format "mkdir -p '~a' && ln -s ../../../src/a/b.sls '~a'" (project-file p ".akku/lib/a") (project-file p ".akku/lib/a/b.sls")))
     (with-server (c)
@@ -127,7 +127,7 @@
 
 (test "a file that reads as changed on every analysis settles after two, with the reason"
   (let ([p (make-project "always-changed"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "a.sls" "(library (a) (export) (import (chezscheme))\n  (define-syntax m\n    (lambda (x)\n      (get-datum/annotations (open-string-input-port \"(x)\")\n        (make-source-file-descriptor \"/nonexistent/fake.ss\" (open-bytevector-input-port (string->utf8 \"(x)\")))\n        0)\n      #'1))\n  (define v (m)))\n")))])
     (with-server (c)
       (let ([a (open! c p "a.sls")])
@@ -138,7 +138,7 @@
 
 (test "a library created in an earlier library directory shadows the one a warm worker loaded"
   (let ([p (make-project "shadowing"
-             (list (cons ".chez-tools" "(root) (library-directories \"first\" \"second\")\n")
+             (list (cons ".cz" "(root) (library-directories \"first\" \"second\")\n")
                    (cons "second/s.sls" "(library (s) (export d) (import (chezscheme)) (define (d x) x))\n")
                    (cons "main.sls" "(library (main) (export g) (import (chezscheme) (s)) (define (g) (d 1)))\n")))])
     (with-server (c)
@@ -153,7 +153,7 @@
 
 (test "an importer recovers once a library whose macro hung is fixed on disk, without being edited"
   (let ([p (make-project "recovery"
-             (list (cons ".chez-tools" "(root) (worker (timeout 1))\n")
+             (list (cons ".cz" "(root) (worker (timeout 1))\n")
                    (cons "lib/hang.sls" "(library (lib hang) (export h) (import (chezscheme)) (define-syntax m (lambda (x) (let loop () (loop)))) (define (h) (m)))\n")
                    (cons "main.sls" "(library (main) (export g) (import (chezscheme) (lib hang)) (define (g) (h) (car 1 2)))\n")))])
     (with-server (c)
@@ -166,7 +166,7 @@
 
 (test "a crash that its retry does not repeat is never published"
   (let ([p (make-project "crash-once"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "a.sls" "(library (a) (export f v) (import (chezscheme))\n  (define-syntax m\n    (lambda (x)\n      (if (file-exists? \"crashed\")\n          #'1\n          (begin\n            (call-with-output-file \"crashed\" (lambda (p) (void)))\n            (load-shared-object \"libc.so.6\")\n            ((foreign-procedure \"kill\" (int int) int) ((foreign-procedure \"getpid\" () int)) 9)))))\n  (define v (m))\n  (define (f) (car 1 2)))\n")))])
     (with-server (c)
       (let ([a (open! c p "a.sls")])
@@ -178,7 +178,7 @@
 
 (test "a scan for changes that stops at its limit says so in the log"
   (let ([p (make-project "scan-limit"
-             (list (cons ".chez-tools" "(root) (worker (timeout 1))\n")
+             (list (cons ".cz" "(root) (worker (timeout 1))\n")
                    (cons "hang.sls" "(library (hang) (export) (import (chezscheme)) (define-syntax m (lambda (x) (let loop () (loop)))) (define v (m)))\n")))])
     (system (format "mkdir -p '~a/many' && cd '~a/many' && seq 1 20001 | sed 's/$/.ss/' | xargs touch" (project-root p) (project-root p)))
     (with-server (c)
@@ -188,7 +188,7 @@
 
 (test "closing a document during a long expansion or a dependency's load kills its worker, and the next analysis is as in a fresh worker"
   (let ([p (make-project "stopping"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "slow.sls" "(library (slow) (export) (import (chezscheme)) (define-syntax m (lambda (x) (display \"expanding slow\\n\") (sleep (make-time 'time-duration 0 30)) #'1)) (define v (m)))\n")
                    (cons "lib/slowdep.sls" "(library (lib slowdep) (export s) (import (chezscheme)) (define-syntax m (lambda (x) (display \"expanding slowdep\\n\") (sleep (make-time 'time-duration 0 30)) #'1)) (define (s) (m)))\n")
                    (cons "importer.sls" "(library (importer) (export) (import (chezscheme) (lib slowdep)))\n")
@@ -211,15 +211,15 @@
 
 (test "a malformed configuration file gets a diagnostic of its own until it is fixed"
   (let ([p (make-project "configuration-error"
-             (list (cons ".chez-tools" "(root) (library-directories \"lib\") (no-such-entry)\n")
+             (list (cons ".cz" "(root) (library-directories \"lib\") (no-such-entry)\n")
                    (cons "a.sls" "(library (a) (export f) (import (chezscheme)) (define (f) (car 1 2)))\n")))])
     (with-server (c)
-      (let ([config (path->uri (project-file p ".chez-tools"))] [a (open! c p "a.sls")])
+      (let ([config (path->uri (project-file p ".cz"))] [a (open! c p "a.sls")])
         (sync c)
         (check-equal? '("configuration-error") (codes (last-publication c config)))
         (check-equal? '("unknown entry no-such-entry") (messages (last-publication c config)))
         (check-equal? '("argument-count") (codes (last-publication c a)))
-        (rewrite! p ".chez-tools" "(root)\n")
+        (rewrite! p ".cz" "(root)\n")
         (change-document! c a 2 (full-change (string-append (read-file (project-file p "a.sls")) " ")))
         (sync c)
         (check-equal? '() (codes (last-publication c config)))))
@@ -227,7 +227,7 @@
 
 (test "workers that keep dying are not started again for a while, and the client is told"
   (let ([p (make-project "crash-loop"
-             (list (cons ".chez-tools" "(root) (preload \"preload.ss\")\n")
+             (list (cons ".cz" "(root) (preload \"preload.ss\")\n")
                    (cons "preload.ss" "(exit 3)\n")
                    (cons "a.sls" "(library (a) (export) (import (chezscheme)))\n")
                    (cons "b.sls" "(library (b) (export) (import (chezscheme)))\n")))])
@@ -250,7 +250,7 @@
 (test "a second project's crash loop does not end the first project's pause"
   (let ([projects (map (lambda (name)
                          (make-project (string-append "crash-loop-" name)
-                           (list (cons ".chez-tools" (format "(root) (preload \"~a.ss\")\n" name))
+                           (list (cons ".cz" (format "(root) (preload \"~a.ss\")\n" name))
                                  (cons (string-append name ".ss") "(exit 3)\n")
                                  (cons "a.sls" "(library (a) (export) (import (chezscheme)))\n")
                                  (cons "b.sls" "(library (b) (export) (import (chezscheme)))\n"))))
@@ -281,13 +281,13 @@
        (filter (lambda (m) (equal? (field m 'method) "window/logMessage")) (client-received c))))
 
 (test "the layout in force is shown to the client once, and again when it changes"
-  (let ([p (make-project "layout-shown" (cons (cons ".chez-tools" "(root)\n") clashing-libraries))])
+  (let ([p (make-project "layout-shown" (cons (cons ".cz" "(root)\n") clashing-libraries))])
     (with-server (c)
       (let ([main (open! c p "src/main.sls")])
         (sync c)
         (let ([shown (log-messages c)])
           (check-equal? 1 (length shown))
-          (check (contains? (format "chez-lsp: project ~a (found by its .chez-tools file)" (project-root p)) (car shown)))
+          (check (contains? (format "czlsp: project ~a (found by its .cz file)" (project-root p)) (car shown)))
           (check (contains? "ambiguous (a)" (car shown))))
         (open! c p "test/a.sls")
         (sync c)
@@ -302,14 +302,14 @@
 
 (test "when the layout changes, the project's other open documents are analysed again"
   (let ([p (make-project "layout-reanalysed"
-             (append (list (cons ".chez-tools" "(root)\n")
+             (append (list (cons ".cz" "(root)\n")
                            (cons "src/other.sls" "(library (other) (export z)\n  (import (chezscheme) (a))\n  (define z x))\n"))
                      clashing-libraries))])
     (with-server (c)
       (let* ([main (open! c p "src/main.sls")] [other (open! c p "src/other.sls")])
         (sync c)
         (check-equal? '("ambiguous-library") (codes (last-publication c other)))
-        (write-project-file! p ".chez-tools" "(root) (library-directories \"src\" \"test\")\n")
+        (write-project-file! p ".cz" "(root) (library-directories \"src\" \"test\")\n")
         (change-document! c main 2 (full-change (string-append (read-file (project-file p "src/main.sls")) " ")))
         (sync c)
         (check-equal? '() (codes (last-publication c main)))
@@ -318,7 +318,7 @@
 
 (test "a library created on disk reaches its open importer without an edit"
   (let ([p (make-project "created-on-disk"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "src/main.sls" "(library (main) (export x) (import (chezscheme) (b)) (define x bv))\n")))])
     (with-server (c)
       (let ([main (open! c p "src/main.sls")])
@@ -329,18 +329,18 @@
     (remove-project! p)))
 
 (test "a configuration changed on disk reaches the open documents of its project without an edit"
-  (let ([p (make-project "configured-on-disk" (cons (cons ".chez-tools" "(root)\n") clashing-libraries))])
+  (let ([p (make-project "configured-on-disk" (cons (cons ".cz" "(root)\n") clashing-libraries))])
     (with-server (c)
       (let ([main (open! c p "src/main.sls")])
         (sync c)
         (check-equal? '("ambiguous-library") (codes (last-publication c main)))
-        (write-project-file! p ".chez-tools" "(root) (library-directories \"src\")\n")
+        (write-project-file! p ".cz" "(root) (library-directories \"src\")\n")
         (check (wait-until 10 (lambda () (sync c) (equal? '() (codes (last-publication c main))))))))
     (remove-project! p)))
 
 (test "a project with a directory that cannot be read is configured and analysed, with a note in the layout"
   (let ([p (make-project "unreadable-directory"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "a.sls" "(library (a) (export f) (import (chezscheme)) (define (f) (car 1 2)))\n")
                    (cons "locked/b.sls" "(library (b) (export) (import (chezscheme)))\n")))])
     (chmod (project-file p "locked") 0)
@@ -355,11 +355,11 @@
 
 (test "a project whose directory becomes unreadable does not stop the poll of another project"
   (let ([locked (make-project "poll-locked"
-                  (list (cons ".chez-tools" "(root)\n")
+                  (list (cons ".cz" "(root)\n")
                         (cons "a.sls" "(library (a) (export) (import (chezscheme)))\n")
                         (cons "locked/b.sls" "(library (b) (export) (import (chezscheme)))\n")))]
         [p (make-project "poll-other"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "src/main.sls" "(library (main) (export x) (import (chezscheme) (b)) (define x bv))\n")))])
     (with-server (c)
       (open! c locked "a.sls")
@@ -375,7 +375,7 @@
     (remove-project! p)))
 
 (test "a layout whose notes alone change is shown again, and its documents are not analysed again"
-  (let* ([p (make-project "notes-changed" (list (cons ".chez-tools" "(root)\n") (cons "analyses" "")))]
+  (let* ([p (make-project "notes-changed" (list (cons ".cz" "(root)\n") (cons "analyses" "")))]
          [counter (project-file p "analyses")])
     (write-project-file! p "a.sls"
       (format "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (let ([p (open-output-file ~s 'append)]) (display \"x\" p) (close-port p)) #'1))\n  (define v (m)))\n"
@@ -411,8 +411,8 @@
     (remove-project! p)))
 
 (test "a project whose last document is closed is no longer polled"
-  (let ([closed (make-project "poll-closed" (list (cons ".chez-tools" "(root)\n") (cons "src/a.sls" "(library (a) (export) (import (chezscheme)))\n")))]
-        [p (make-project "poll-open" (list (cons ".chez-tools" "(root)\n") (cons "b.sls" "(library (b) (export) (import (chezscheme)))\n")))])
+  (let ([closed (make-project "poll-closed" (list (cons ".cz" "(root)\n") (cons "src/a.sls" "(library (a) (export) (import (chezscheme)))\n")))]
+        [p (make-project "poll-open" (list (cons ".cz" "(root)\n") (cons "b.sls" "(library (b) (export) (import (chezscheme)))\n")))])
     (with-server (c)
       (open! c p "b.sls")
       (let ([a (open! c closed "src/a.sls")])
@@ -443,7 +443,7 @@
 (test "an ambiguous import carries each file as related information, and its code actions write the layout"
   (let ([p (make-project "ambiguous-actions" clashing-libraries)])
     (mkdir (project-file p ".git"))
-    (let ([c (start-server)] [config-uri (path->uri (project-file p ".chez-tools"))])
+    (let ([c (start-server)] [config-uri (path->uri (project-file p ".cz"))])
       (dynamic-wind
         (lambda () (initialize! c code-action-capabilities))
         (lambda ()
@@ -458,8 +458,8 @@
                 (map (lambda (r) (list (field r 'location 'uri) (field r 'location 'range)))
                      (vector->list (field d 'relatedInformation))))
               (let ([actions (code-actions c main d)])
-                (check-equal? '("Use src for (a): write library-directories to .chez-tools"
-                                "Use test for (a): write library-directories to .chez-tools"
+                (check-equal? '("Use src for (a): write library-directories to .cz"
+                                "Use test for (a): write library-directories to .cz"
                                 "Exclude src from library inference"
                                 "Exclude test from library inference")
                   (map (lambda (a) (field a 'title)) actions))
@@ -470,7 +470,7 @@
                       (edits . #(((range (start (line . 0) (character . 0)) (end (line . 0) (character . 0)))
                                   (newText . "(library-directories \"test\" \"src\")\n"))))))
                   (field (cadr actions) 'edit 'documentChanges)))
-              (write-project-file! p ".chez-tools" "(exclude \"build/**\")\n")
+              (write-project-file! p ".cz" "(exclude \"build/**\")\n")
               (open-document! c config-uri 3 "(exclude \"build/**\")\n")
               (check-equal?
                 `#(((textDocument (uri . ,config-uri) (version . 3))
@@ -482,7 +482,7 @@
 
 (test "an error in an imported library is shown at the import, with its place in the library as related information"
   (let ([p (make-project "dependency-related"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "lib/dep.sls" "(library (lib dep) (export d) (import (chezscheme))\n  (define (d) (undefined-thing)))\n")
                    (cons "main.sls" "(library (main) (export g) (import (chezscheme) (lib dep)) (define (g) (d)))\n")))])
     (let ([c (start-server)])

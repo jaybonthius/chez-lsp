@@ -27,13 +27,13 @@
 (define nanopass (string-append (current-directory) "/lib/ChezScheme/nanopass"))
 
 (define project
-  (let ([p (make-project "verification-perf" (list (cons ".chez-tools" "(root)\n")))])
+  (let ([p (make-project "verification-perf" (list (cons ".cz" "(root)\n")))])
     (system (format "cp -r '~a/nanopass.ss' '~a/nanopass' '~a/tests' '~a/'" nanopass nanopass nanopass (project-root p)))
     p))
 
 (define file (project-file project "tests/compiler.ss"))
 
-(define program (string-append (current-directory) "/build/bin/chez-lsp-worker.so"))
+(define program (string-append (current-directory) "/build/bin/czlsp-worker.so"))
 
 (define (verify-one-side)
   (let* ([events (make-mailbox)]
@@ -90,7 +90,7 @@
     (lambda ()
       (initialize! c '() (list (path->uri (project-root project))))
       (open-document! c uri 1 text)
-      (let ([id (send-request c "chez-tools/sync" '())])
+      (let ([id (send-request c "czlsp/sync" '())])
         (await-message c (lambda (m) (and (pair? m) (equal? (field m 'id) id))) 600))
       (let* ([start (current-time 'time-monotonic)]
              [id (send-request c "textDocument/rename"

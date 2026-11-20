@@ -3,7 +3,7 @@
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define layered-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls" "(library (lib a) (export x) (import (chezscheme)) (define x 1))\n")
         (cons "lib/b.sls" "(library (lib b) (export x y) (import (chezscheme) (lib a)) (define y 2))\n")
         (cons "lib/c.sls" "(library (lib c) (export z) (import (chezscheme) (lib b)) (define z (+ x y)))\n")
@@ -11,7 +11,7 @@
         (cons "main.sps" "(import (chezscheme) (lib c))\n(display z)\n")))
 
 (define (index-state c library)
-  (response-result (request c "chez-tools/test/index" (list (cons 'library library)))))
+  (response-result (request c "czlsp/test/index" (list (cons 'library library)))))
 
 (define (names paths) (map path-last (vector->list paths)))
 
@@ -46,7 +46,7 @@
 
 (test "a file that did not read is indexed again once it is changed on disk, without any event from the client"
   (let* ([p (make-project "index-unread"
-              (list (cons ".chez-tools" "(root)\n")
+              (list (cons ".cz" "(root)\n")
                     (cons "lib/bad.sls" "(library (lib bad) (export qq) (import (chezscheme)) (define qq 1)\n")
                     (cons "lib/good.sls" "(library (lib good) (export gg) (import (chezscheme)) (define gg 1))\n")))]
          [c (start-server)])
@@ -68,7 +68,7 @@
     (let ([r (server-request-named c "client/registerCapability")])
       (let ([watchers (field (vector-ref (field r 'params 'registrations) 0) 'registerOptions 'watchers)])
         (check (exists (lambda (w) (equal? (field w 'globPattern) "**/*.sls")) (vector->list watchers)))
-        (check (exists (lambda (w) (equal? (field w 'globPattern) "**/.chez-tools")) (vector->list watchers))))
+        (check (exists (lambda (w) (equal? (field w 'globPattern) "**/.cz")) (vector->list watchers))))
       (respond-to! c (field r 'id) 'null))
     (sync c)
     (write-project-file! p "lib/c.sls" "(library (lib c) (export z) (import (chezscheme) (lib b) (lib d)) (define z (+ x y w)))\n")
@@ -130,14 +130,14 @@
                              [else (loop (+ i 1) start acc)]))])
              (and (>= (length fields) 2) (string->number (cadr fields)))))))
   (filter (lambda (child) (and (eqv? (parent-of child) pid)
-                               (contains? (read-proc (format "/proc/~a/cmdline" child)) "chez-lsp-worker.so")))
+                               (contains? (read-proc (format "/proc/~a/cmdline" child)) "czlsp-worker.so")))
           (filter values (map string->number (directory-list "/proc")))))
 
 (test "many projects open while indexing never hold more workers than the budget's slots"
   (let* ([config "(root)\n(worker (memory-limit 1024) (memory-budget 512))\n"]
          [projects (map (lambda (i)
                           (make-project (format "index-budget-~a" i)
-                            (cons (cons ".chez-tools" config) (cdr layered-project))))
+                            (cons (cons ".cz" config) (cdr layered-project))))
                         (iota 4))]
          [c (start-server)]
          [most 0])

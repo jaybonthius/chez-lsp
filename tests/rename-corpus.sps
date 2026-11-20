@@ -1,12 +1,12 @@
 (import (chezscheme) (lsp-client) (hazards) (analysis path) (only (analysis posix) process-id))
 
-;; CHEZ_TOOLS_RENAME_CORPORA is colon-separated NAME=DIR entries, NAME being
+;; CZ_RENAME_CORPORA is colon-separated NAME=DIR entries, NAME being
 ;; the first part of the paths in tests/data/rename-sweep.ss and DIR the
 ;; directory they are relative to. Each corpus is copied, so that the
 ;; configuration the expectations give it, such as the files it excludes,
 ;; is written beside it and not into it.
 (define corpora
-  (let ([v (getenv "CHEZ_TOOLS_RENAME_CORPORA")])
+  (let ([v (getenv "CZ_RENAME_CORPORA")])
     (if (not v)
         '()
         (let loop ([parts (let split ([s v])
@@ -107,10 +107,10 @@
 
 (define (run-corpus name original)
   (let* ([mine (filter (lambda (x) (string=? (cadr x) name)) cases)]
-         [root (format "/tmp/chez-tools-rename-corpus-~a-~a" name (process-id))]
+         [root (format "/tmp/cz-rename-corpus-~a-~a" name (process-id))]
          [opened (make-hashtable string-hash string=?)])
     (system (format "rm -rf '~a' && cp -r '~a' '~a'" root original root))
-    (call-with-output-file (string-append root "/.chez-tools")
+    (call-with-output-file (string-append root "/.cz")
       (lambda (out) (put-string out (string-append "(root)\n" (configuration name) "\n")))
       'replace)
     (let ([c (start-server)])
@@ -128,7 +128,7 @@
                 (unless (hashtable-contains? opened uri)
                   (hashtable-set! opened uri #t)
                   (open-document! c uri 1 text))
-                (slow-request c "chez-tools/sync" '())
+                (slow-request c "czlsp/sync" '())
                 (if (not at)
                     (begin
                       (set! failures (+ failures 1))
@@ -149,7 +149,7 @@
         (lambda () (stop-server! c) (system (format "rm -rf '~a'" root)))))))
 
 (if (null? corpora)
-    (printf "rename corpus: skipped, CHEZ_TOOLS_RENAME_CORPORA is not set\n")
+    (printf "rename corpus: skipped, CZ_RENAME_CORPORA is not set\n")
     (for-each
       (lambda (entry)
         (run-corpus (car entry) (cdr entry))

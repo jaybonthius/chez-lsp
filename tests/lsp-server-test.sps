@@ -20,10 +20,10 @@
 
 (define (error-code c method params) (response-error-code (request c method params)))
 
-(define uri "file:///tmp/chez-tools-test/a.ss")
+(define uri "file:///tmp/cz-test/a.ss")
 
 (define (document-text c uri)
-  (response-result (request c "chez-tools/test/documentText" (list (cons 'textDocument (list (cons 'uri uri)))))))
+  (response-result (request c "czlsp/test/documentText" (list (cons 'textDocument (list (cons 'uri uri)))))))
 
 (define (diagnostic-messages params)
   (map (lambda (d) (field d 'message)) (vector->list (field params 'diagnostics))))
@@ -45,7 +45,7 @@
   (with-server (c)
     (check-equal? -32002 (error-code c "textDocument/hover" '()))
     (open-document! c uri 1 "(a")
-    (check-equal? -32002 (error-code c "chez-tools/sync" '()))
+    (check-equal? -32002 (error-code c "czlsp/sync" '()))
     (let ([result (response-result (initialize! c))])
       (check-equal? '((openClose . #t) (change . 2) (save (includeText . #f))) (field result 'capabilities 'textDocumentSync)))
     (check-equal? 'null (document-text c uri))
@@ -68,7 +68,7 @@
                       (codeActionProvider . #t)
                       (documentFormattingProvider . #t) (documentRangeFormattingProvider . #t)
                       (documentOnTypeFormattingProvider (firstTriggerCharacter . "\n")))
-        (serverInfo (name . "chez-lsp")))
+        (serverInfo (name . "czlsp")))
       (response-result (initialize! c))))
   (with-server (c)
     (check-equal? '((codeActionKinds . #("quickfix")))
@@ -85,7 +85,7 @@
   (with-server (c)
     (initialize! c)
     (check-equal? 'null (response-result (request c "shutdown" 'null)))
-    (check-equal? -32600 (error-code c "chez-tools/sync" '()))
+    (check-equal? -32600 (error-code c "czlsp/sync" '()))
     (notify c "exit" 'null)
     (check-equal? 0 (exit-status-code (await-exit c)))))
 
@@ -102,7 +102,7 @@
   (with-server (c)
     (initialize! c)
     (let* ([shutdown (send-request c "shutdown" 'null)]
-           [late (send-request c "chez-tools/sync" '())])
+           [late (send-request c "czlsp/sync" '())])
       (notify c "exit" 'null)
       (check-equal? 0 (exit-status-code (await-exit c)))
       (check-equal? 'null (response-result (await-response c shutdown)))
@@ -131,7 +131,7 @@
 (test "test requests exist only in test mode"
   (with-server (c '())
     (initialize! c)
-    (check-equal? -32601 (error-code c "chez-tools/sync" '()))))
+    (check-equal? -32601 (error-code c "czlsp/sync" '()))))
 
 (test "a client process that is not alive disables the watch"
   (let ([pid (spawn-process "/bin/true" '("true") '() "/")])
@@ -174,18 +174,18 @@
     (check-equal? -32600 (response-error-code (await-response c "x")))
     (send-json! c '((jsonrpc . "2.0") (id . "y")))
     (check-equal? -32600 (response-error-code (await-response c "y")))
-    (send-json! c '((jsonrpc . "2.0") (id . "z") (method . "chez-tools/sync") (params . "no")))
+    (send-json! c '((jsonrpc . "2.0") (id . "z") (method . "czlsp/sync") (params . "no")))
     (check-equal? -32600 (response-error-code (await-response c "z")))
     (send-json! c '#(1 2))
     (send-json! c '((jsonrpc . "2.0") (id . 99) (result . 1)))
-    (check-equal? -32602 (error-code c "chez-tools/test/run" '((milliseconds . "ten"))))
+    (check-equal? -32602 (error-code c "czlsp/test/run" '((milliseconds . "ten"))))
     (check-equal? 'null (response-result (sync c)))))
 
 (test "a request id still pending cannot be reused"
   (with-server (c)
     (initialize! c)
-    (send-json! c '((jsonrpc . "2.0") (id . "same") (method . "chez-tools/test/run") (params (milliseconds . 300))))
-    (send-json! c '((jsonrpc . "2.0") (id . "same") (method . "chez-tools/sync") (params)))
+    (send-json! c '((jsonrpc . "2.0") (id . "same") (method . "czlsp/test/run") (params (milliseconds . 300))))
+    (send-json! c '((jsonrpc . "2.0") (id . "same") (method . "czlsp/sync") (params)))
     (pause 0.6)
     (sync c)
     (check-equal? '(-32600 null)
@@ -195,7 +195,7 @@
 (test "frames split across writes are read whole"
   (with-server (c)
     (initialize! c)
-    (let ([bv (frame-bytes (json->bytevector '((jsonrpc . "2.0") (id . "split") (method . "chez-tools/sync") (params))))])
+    (let ([bv (frame-bytes (json->bytevector '((jsonrpc . "2.0") (id . "split") (method . "czlsp/sync") (params))))])
       (do ([i 0 (fx+ i 7)]) ((fx>= i (bytevector-length bv)))
         (let* ([n (fxmin 7 (fx- (bytevector-length bv) i))] [part (make-bytevector n)])
           (bytevector-copy! bv i part 0 n)
@@ -212,7 +212,7 @@
 (test "standard output carries only frames"
   (with-server (c)
     (initialize! c)
-    (check-equal? 'null (response-result (request c "chez-tools/test/writeStandardOutput" '())))
+    (check-equal? 'null (response-result (request c "czlsp/test/writeStandardOutput" '())))
     (check-equal? 'null (response-result (sync c)))
     (check (for-all pair? (client-received c)))
     (check (string-search "stray output through a port" (client-stderr c)))
@@ -356,12 +356,12 @@
 (test "a late result from an earlier open is neither installed nor published"
   (with-server (c)
     (initialize! c)
-    (request c "chez-tools/test/hold" '((held . #t)))
+    (request c "czlsp/test/hold" '((held . #t)))
     (open-document! c uri 1 "(one")
     (do ([v 2 (+ v 1)]) ((> v 50)) (change-document! c uri v (full-change (format "(v~a" v))))
     (close-document! c uri)
     (open-document! c uri 1 "(fine)")
-    (request c "chez-tools/test/hold" '((held . #f)))
+    (request c "czlsp/test/hold" '((held . #f)))
     (sync c)
     (let ([published (publications c uri)])
       (check-equal? '(#f 1) (map (lambda (p) (field p 'version)) published))
@@ -382,7 +382,7 @@
     (check-equal? '#() (field (car (reverse (publications c uri))) 'diagnostics))
     (close-document! c uri)
     (sync c)
-    (check-equal? '((uri . "file:///tmp/chez-tools-test/a.ss") (diagnostics . #()))
+    (check-equal? '((uri . "file:///tmp/cz-test/a.ss") (diagnostics . #()))
                   (car (reverse (publications c uri))))))
 
 (test "a reader error is published with Chez's message and span"
@@ -390,7 +390,7 @@
     (initialize! c)
     (open-document! c uri 1 "(define x 1))\n")
     (let ([d (vector-ref (field (await-diagnostics c uri 1) 'diagnostics) 0)])
-      (check-equal? '(1 "read-error" "chez-lint" "unexpected close parenthesis")
+      (check-equal? '(1 "read-error" "czlint" "unexpected close parenthesis")
                     (list (field d 'severity) (field d 'code) (field d 'source) (field d 'message)))
       (check-equal? '((start (line . 0) (character . 12)) (end (line . 0) (character . 13))) (field d 'range)))))
 
@@ -413,7 +413,7 @@
       (check-equal? '#() shown))))
 
 (define (temporary-directory)
-  (let ([dir (format "/tmp/chez-tools-server-test-~a" (random 1000000000))])
+  (let ([dir (format "/tmp/cz-server-test-~a" (random 1000000000))])
     (mkdir dir)
     dir))
 
@@ -480,11 +480,11 @@
 (test "a queued request is cancelled at once and answered once"
   (with-server (c)
     (initialize! c)
-    (request c "chez-tools/test/hold" '((held . #t)))
-    (let ([id (send-request c "chez-tools/test/run" '((milliseconds . 0)))])
+    (request c "czlsp/test/hold" '((held . #t)))
+    (let ([id (send-request c "czlsp/test/run" '((milliseconds . 0)))])
       (notify c "$/cancelRequest" (list (cons 'id id)))
       (check-equal? -32800 (response-error-code (await-response c id)))
-      (request c "chez-tools/test/hold" '((held . #f)))
+      (request c "czlsp/test/hold" '((held . #f)))
       (sync c)
       (pause 0.1)
       (sync c)
@@ -493,7 +493,7 @@
 (test "a running request stops at its next check"
   (with-server (c)
     (initialize! c)
-    (let ([id (send-request c "chez-tools/test/run" '((milliseconds . 5000)))])
+    (let ([id (send-request c "czlsp/test/run" '((milliseconds . 5000)))])
       (pause 0.2)
       (let ([start (current-time 'time-monotonic)])
         (notify c "$/cancelRequest" (list (cons 'id id)))
@@ -503,19 +503,19 @@
 (test "a parked request is cancelled at once"
   (with-server (c)
     (initialize! c)
-    (request c "chez-tools/test/hold" '((held . #t)))
+    (request c "czlsp/test/hold" '((held . #t)))
     (open-document! c uri 1 "(a")
-    (let ([id (send-request c "chez-tools/sync" '())])
+    (let ([id (send-request c "czlsp/sync" '())])
       (notify c "$/cancelRequest" (list (cons 'id id)))
       (check-equal? -32800 (response-error-code (await-response c id)))
-      (request c "chez-tools/test/hold" '((held . #f)))
+      (request c "czlsp/test/hold" '((held . #f)))
       (sync c)
       (check-equal? 1 (length (responses-to c id))))))
 
 (test "a request that finished first keeps its result; unknown ids are ignored"
   (with-server (c)
     (initialize! c)
-    (let ([id (send-request c "chez-tools/test/run" '((milliseconds . 0)))])
+    (let ([id (send-request c "czlsp/test/run" '((milliseconds . 0)))])
       (check-equal? 'null (response-result (await-response c id)))
       (notify c "$/cancelRequest" (list (cons 'id id)))
       (notify c "$/cancelRequest" '((id . "never sent")))
@@ -525,23 +525,23 @@
 (test "shutdown cancels parked requests"
   (with-server (c)
     (initialize! c)
-    (request c "chez-tools/test/hold" '((held . #t)))
+    (request c "czlsp/test/hold" '((held . #t)))
     (open-document! c uri 1 "(a")
-    (let ([id (send-request c "chez-tools/sync" '())])
+    (let ([id (send-request c "czlsp/sync" '())])
       (check-equal? 'null (response-result (request c "shutdown" 'null)))
       (check-equal? -32800 (response-error-code (await-response c id))))))
 
 (test "a failing handler answers InternalError and the server goes on"
   (with-server (c)
     (initialize! c)
-    (check-equal? -32603 (error-code c "chez-tools/test/run" '((milliseconds . 0) (fail . #t))))
-    (check-equal? 'null (response-result (request c "chez-tools/test/run" '((milliseconds . 0)))))))
+    (check-equal? -32603 (error-code c "czlsp/test/run" '((milliseconds . 0) (fail . #t))))
+    (check-equal? 'null (response-result (request c "czlsp/test/run" '((milliseconds . 0)))))))
 
 (test "a result with no JSON form answers InternalError and the server goes on"
   (with-server (c)
     (initialize! c)
-    (check-equal? -32603 (error-code c "chez-tools/test/run" '((milliseconds . 0) (unencodable . #t))))
-    (check-equal? 'null (response-result (request c "chez-tools/test/run" '((milliseconds . 0)))))))
+    (check-equal? -32603 (error-code c "czlsp/test/run" '((milliseconds . 0) (unencodable . #t))))
+    (check-equal? 'null (response-result (request c "czlsp/test/run" '((milliseconds . 0)))))))
 
 (define (frame! port json) (write-frame port (json->bytevector json)))
 
@@ -552,7 +552,7 @@
                [(out-ours out-theirs) (make-socket-pair)]
                [(err-ours err-theirs) (make-socket-pair)])
     (let ([pid (spawn-process (self-executable-path)
-                 '("scheme" "-q" "--program" "build/bin/chez-lsp.so" "--test" "--log-level" "debug")
+                 '("scheme" "-q" "--program" "build/bin/czlsp.so" "--test" "--log-level" "debug")
                  (list (cons 0 in-theirs) (cons 1 out-theirs) (cons 2 err-theirs)) (current-directory))]
           [exits (make-mailbox)])
       (for-each close-fd (list in-theirs out-theirs err-theirs))

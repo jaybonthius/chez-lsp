@@ -1,7 +1,7 @@
 (import (chezscheme) (check) (programs) (hazards) (lsp lint) (analysis reader) (analysis text) (analysis posix)
         (analysis diagnostic) (analysis config) (lsp json))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 (define fixtures (string-append (current-directory) "/tests/fixtures/diagnostics"))
 
 (define (cst-of s) (read-cst (make-text s) (make-reader-mode (syntax-mode chezscheme) (fold-mode no-fold))))
@@ -22,12 +22,12 @@
       (if (string=? (substring s i (fx+ i n)) needle) i (loop (fx+ i 1))))))
 
 (test "a suppression at the end of a line covers findings that start on that line"
-  (let ([s "(f 1 2) ; chez-lint: ignore argument-count -- known\n(f 1 2)\n"])
+  (let ([s "(f 1 2) ; czlint: ignore argument-count -- known\n(f 1 2)\n"])
     (check-equal? '((argument-count 52 "argument-count here"))
       (findings s (list (compiler 'argument-count 0 7) (compiler 'argument-count 52 59))))))
 
 (test "a suppression on its own line covers the next datum"
-  (let ([s ";; chez-lint: ignore argument-count\n(define (g)\n  (f 1 2))\n(f 1 2)\n"])
+  (let ([s ";; czlint: ignore argument-count\n(define (g)\n  (f 1 2))\n(f 1 2)\n"])
     (let ([inside (position-of "(f 1 2))" s)] [after (position-of "(f 1 2)\n" (substring s 50 (string-length s)))])
       (check-equal? (list (list 'argument-count (+ 50 after) "argument-count here"))
         (findings s (list (compiler 'argument-count inside (+ inside 7))
@@ -35,29 +35,29 @@
 
 (test "ignore-file covers the whole file"
   (check-equal? '()
-    (findings "(f)\n;; chez-lint: ignore-file argument-count format-string\n(g)\n"
+    (findings "(f)\n;; czlint: ignore-file argument-count format-string\n(g)\n"
       (list (compiler 'argument-count 0 3) (compiler 'format-string 56 59)))))
 
 (test "suppressions that cover nothing, name no rule or name an error rule are reported"
-  (let ([s "(f) ; chez-lint: ignore argument-count\n(g) ; chez-lint: ignore no-such-rule\n(h) ; chez-lint: ignore unbound-identifier\n(i) ; chez-lint: ignore\n"])
+  (let ([s "(f) ; czlint: ignore argument-count\n(g) ; czlint: ignore no-such-rule\n(h) ; czlint: ignore unbound-identifier\n(i) ; czlint: ignore\n"])
     (check-equal?
-      '((unused-suppression 24 "this suppression of argument-count covers no finding")
-        (unused-suppression 63 "there is no rule named no-such-rule")
-        (unbound-identifier 76 "unbound-identifier here")
-        (unused-suppression 100 "unbound-identifier cannot be suppressed")
-        (unused-suppression 123 "a suppression must name the rules it covers"))
-      (findings s (list (make-diagnostic 'unbound-identifier (severity error) 76 79 "unbound-identifier here" '() (diagnostic-tag-set)))))))
+      '((unused-suppression 21 "this suppression of argument-count covers no finding")
+        (unused-suppression 57 "there is no rule named no-such-rule")
+        (unbound-identifier 70 "unbound-identifier here")
+        (unused-suppression 91 "unbound-identifier cannot be suppressed")
+        (unused-suppression 114 "a suppression must name the rules it covers"))
+      (findings s (list (make-diagnostic 'unbound-identifier (severity error) 70 73 "unbound-identifier here" '() (diagnostic-tag-set)))))))
 
 (test "a suppression of a rule whose source is missing is not reported unused"
   (check-equal? '()
     (map diagnostic-rule
-      (lint-findings (make-lint-input "/tmp/x.ss" (cst-of "(f) ; chez-lint: ignore argument-count\n") '()
+      (lint-findings (make-lint-input "/tmp/x.ss" (cst-of "(f) ; czlint: ignore argument-count\n") '()
                        (fact-source-set reader) config)))))
 
 (test "rules are switched, given severities and ignored by the configuration"
-  (let* ([dir "/tmp/chez-tools-lint-test"]
+  (let* ([dir "/tmp/cz-lint-test"]
          [_ (begin (system (format "rm -rf ~a; mkdir -p ~a/tests" dir dir))
-                   (call-with-output-file (string-append dir "/.chez-tools")
+                   (call-with-output-file (string-append dir "/.cz")
                      (lambda (out) (put-string out "(lint (disable argument-count) (severity format-string error) (ignore \"tests/**\" compiler-warning))"))
                      'truncate))]
          [c (find-project-config (string-append dir "/x.ss") dir)]
@@ -68,14 +68,14 @@
                                       (fact-source-set reader compiler) c))))])
     (check-equal? '((format-string error) (compiler-warning warning)) (run (string-append dir "/x.ss")))
     (check-equal? '((format-string error)) (run (string-append dir "/tests/y.ss")))
-    (call-with-output-file (string-append dir "/.chez-tools") (lambda (out) (put-string out "(lint (enable no-such-rule))")) 'truncate)
+    (call-with-output-file (string-append dir "/.cz") (lambda (out) (put-string out "(lint (enable no-such-rule))")) 'truncate)
     (check-raises config-error? (check-lint-settings (find-project-config (string-append dir "/x.ss") dir)))
     (system (format "rm -rf ~a" dir))))
 
 (define (project-config-of lint-form)
-  (let ([dir "/tmp/chez-tools-lint-test"])
+  (let ([dir "/tmp/cz-lint-test"])
     (system (format "rm -rf ~a; mkdir -p ~a" dir dir))
-    (call-with-output-file (string-append dir "/.chez-tools") (lambda (out) (put-string out lint-form)) 'truncate)
+    (call-with-output-file (string-append dir "/.cz") (lambda (out) (put-string out lint-form)) 'truncate)
     (let ([c (find-project-config (string-append dir "/x.ss") dir)])
       (system (format "rm -rf ~a" dir))
       c)))
@@ -143,7 +143,7 @@
     (check-equal? (call-with-input-file "tests/fixtures/diagnostics/expected.json" get-string-all)
       (strip-fixtures (output json)))))
 
-(test "chez-lint started from two directories gives the same output"
+(test "czlint started from two directories gives the same output"
   (let ([here (output (lint fixtures))]
         [there (output (run-program linter (list fixtures) "/" 120))])
     (check-equal? here there)))
@@ -190,7 +190,7 @@
         [else (loop (fx+ i 1) (cons (string (string-ref s i)) acc))]))))
 
 (define clashing-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "src/a.sls" "(library (a) (export x) (import (chezscheme)) (define x 1))\n")
         (cons "test/a.sls" "(library (a) (export x) (import (chezscheme)) (define x 2))\n")
         (cons "lib/x.sls" "(library (y) (export) (import (chezscheme)))\n")
@@ -202,7 +202,7 @@
     (let ([r (run-program linter (list "--print-layout" "." "src/main.sls") (project-root p) 120)])
       (check-equal? 0 (exit-status-code (program-status r)))
       (check-equal?
-        (list (format "project ~a (found by its .chez-tools file)" (project-root p))
+        (list (format "project ~a (found by its .cz file)" (project-root p))
               (format "library directories (inferred from library headers): ~a ~a" (project-file p "src") (project-file p "test"))
               "library extensions: .chezscheme.sls .ss .sls .scm .sch"
               (format "ambiguous (a): ~a in root ~a, ~a in root ~a"
@@ -233,7 +233,7 @@
        (vector->list (cdr (assq 'findings (vector-ref (cdr (assq 'files (json-read-bytevector (program-output r)))) 0))))))
 
 (define two-clashes
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "src/a.sls" "(library (a) (export x) (import (chezscheme)) (define x 1))\n")
         (cons "test/a.sls" "(library (a) (export x) (import (chezscheme)) (define x 2))\n")
         (cons "src/b.sls" "(library (b) (export z) (import (chezscheme)) (define z 1))\n")
@@ -267,7 +267,7 @@
 
 (test "an include written relative to the project root is reported under its full path, from any directory"
   (let ([p (make-project "relative-include"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "src/a/b.sls" "(library (a b) (export f) (import (chezscheme)) (include \"./src/a/inc.ss\"))\n")
                    (cons "src/a/inc.ss" "(define (f) (car 1 2))\n")))])
     (let ([inside (run-program linter (list (project-file p "src/a/b.sls")) (project-root p) 120)]
@@ -282,8 +282,8 @@
 (test "a shared object a macro loads does not reach a later file in a warm worker"
   (let* ([files (list (cons "a.sls" "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (load-shared-object \"libz.so.1\") #'1))\n  (define v (m)))\n")
                       (cons "b.sls" "(library (b) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) ((foreign-procedure \"zlibVersion\" () string)) #'1))\n  (define v (m)))\n"))]
-         [warm (make-project "shared-object-warm" (cons (cons ".chez-tools" "(root)\n") files))]
-         [fresh (make-project "shared-object-fresh" (cons (cons ".chez-tools" "(root) (worker (analyses 1))\n") files))])
+         [warm (make-project "shared-object-warm" (cons (cons ".cz" "(root)\n") files))]
+         [fresh (make-project "shared-object-fresh" (cons (cons ".cz" "(root) (worker (analyses 1))\n") files))])
     (define (findings p)
       (let ([s (output (run-program linter (list "--jobs" "1" (project-root p)) "/" 120))])
         (strip-root s (project-root p))))
@@ -296,8 +296,8 @@
 (test "a global parameter a macro sets does not reach a later file in a warm worker"
   (let* ([files (list (cons "a.sls" "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (collect-trip-bytes 12345) #'1))\n  (define v (m)))\n")
                       (cons "b.sls" "(library (b) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (if (= (collect-trip-bytes) 12345) (syntax-violation 'm \"leaked\" x) #'1)))\n  (define v (m)))\n"))]
-         [warm (make-project "global-parameter-warm" (cons (cons ".chez-tools" "(root)\n") files))]
-         [fresh (make-project "global-parameter-fresh" (cons (cons ".chez-tools" "(root) (worker (analyses 1))\n") files))])
+         [warm (make-project "global-parameter-warm" (cons (cons ".cz" "(root)\n") files))]
+         [fresh (make-project "global-parameter-fresh" (cons (cons ".cz" "(root) (worker (analyses 1))\n") files))])
     (define (findings p)
       (let ([s (output (run-program linter (list "--jobs" "1" (project-root p)) "/" 120))])
         (strip-root s (project-root p))))
@@ -309,7 +309,7 @@
 
 (test "a directory that cannot be read is noted, and the rest of the project is checked"
   (let ([p (make-project "unreadable-directory"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "a.sls" "(library (a) (export f) (import (chezscheme)) (define (f) (car 1 2)))\n")
                    (cons "locked/b.sls" "(library (b) (export) (import (chezscheme)))\n")))])
     (chmod (project-file p "locked") 0)
@@ -317,7 +317,7 @@
       (check-equal? (format "~a:1:59: warning: possible incorrect argument count in call (car 1 2) [argument-count]\n"
                       (project-file p "a.sls"))
         (output r))
-      (check-equal? (format "chez-lint: note: ~a could not be read (permission denied); libraries under it are not inferred\n"
+      (check-equal? (format "czlint: note: ~a could not be read (permission denied); libraries under it are not inferred\n"
                       (project-file p "locked"))
         (utf8->string (program-error-output r)))
       (check-equal? 1 (exit-status-code (program-status r))))
@@ -326,7 +326,7 @@
 
 (test "a directory walk follows no symbolic link below the named directory, out of the tree or round a cycle"
   (let ([p (make-project "walk-links"
-             (list (cons "project/.chez-tools" "(root)\n")
+             (list (cons "project/.cz" "(root)\n")
                    (cons "project/a.sls" "(library (a) (export f) (import (chezscheme)) (define (f) (car 1 2)))\n")
                    (cons "outside/o.sls" "(library (o) (export g) (import (chezscheme)) (define (g) (car 1 2)))\n")))])
     (system (format "cd ~a && ln -s ../outside ext && ln -s ../outside/o.sls o.sls && ln -s . l1 && ln -s . l2"
@@ -339,7 +339,7 @@
 
 (test "a library that a script loads from a relative library directory keeps its own analysis"
   (let ([p (make-project "relative-library-directory"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "lib/a.sls" "(library (lib a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (if (equal? (map car (library-directories)) '(\".\")) #'1 (syntax-violation 'm \"analysed alone\" x))))\n  (define v (m)))\n")
                    (cons "s.ss" "(let-syntax ([_ (begin (library-directories '((\".\" . \"/dev/null\"))) void)]) (void))\n(import (lib a))\n")))])
     (let ([r (run-program linter (list "--jobs" "1" "s.ss" "lib/a.sls") (project-root p) 120)])
@@ -349,7 +349,7 @@
 (test "a file headed by import is checked as a script unless its configuration or a #! line makes it a program"
   (let* ([body "(import (lib a))\n(define (show) (list (x) 'shown))\n(display (show))\n"]
          [p (make-project "import-headed"
-              (list (cons ".chez-tools" "(root)\n(file-kind \"configured.ss\" program)\n")
+              (list (cons ".cz" "(root)\n(file-kind \"configured.ss\" program)\n")
                     (cons "lib/a.sls" "(library (lib a) (export x) (import (chezscheme)) (define (x) 1))\n")
                     (cons "guessed.ss" body)
                     (cons "base.ss" "(import (chezscheme))\n(define (twice n) (* 2 n))\n(define (twice n) (* 3 n))\n(display (twice 2))\n")

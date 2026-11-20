@@ -117,7 +117,7 @@
 ;; references the observer reports. The worker has installed no library of
 ;; its own yet, so every library it knows is Chez's.
 (define (collect-builtin-labels!)
-  (let ([name (gensym "chez-tools-probe")] [libraries (library-list)])
+  (let ([name (gensym "cz-probe")] [libraries (library-list)])
     (parameterize ([(expand-observer-parameter)
                     (lambda (kind id label type step phase)
                       (when (and (eq? kind 'reference) label) (hashtable-set! builtin-labels label #t)))])

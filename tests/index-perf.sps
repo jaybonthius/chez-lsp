@@ -3,7 +3,7 @@
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
 ;; The corpora are the lint corpora's directories, read from
-;; CHEZ_TOOLS_LINT_CORPORA (entries DIR[=LIB,...][|GLOB,...]); each is a
+;; CZ_LINT_CORPORA (entries DIR[=LIB,...][|GLOB,...]); each is a
 ;; workspace folder of one server, which indexes all of them.
 (define (split s c)
   (let loop ([i 0] [start 0] [parts '()])
@@ -13,7 +13,7 @@
       [else (loop (fx+ i 1) start parts)])))
 
 (define folders
-  (let ([value (getenv "CHEZ_TOOLS_LINT_CORPORA")])
+  (let ([value (getenv "CZ_LINT_CORPORA")])
     (if value
         (map (lambda (entry) (canonical-path (car (split (car (split entry #\|)) #\=))))
              (filter (lambda (e) (not (string=? e ""))) (split value #\:)))
@@ -36,12 +36,12 @@
 (define failures 0)
 
 (if (null? folders)
-    (printf "index perf: skipped, CHEZ_TOOLS_LINT_CORPORA is not set\n")
+    (printf "index perf: skipped, CZ_LINT_CORPORA is not set\n")
     (let ([c (start-server)] [start (current-time 'time-monotonic)])
       (initialize! c '() (map path->uri folders))
-      (let ([id (send-request c "chez-tools/sync" '())])
+      (let ([id (send-request c "czlsp/sync" '())])
         (await-message c (lambda (m) (and (pair? m) (equal? (field m 'id) id) (assq 'result m))) 7200))
-      (let* ([state (response-result (request c "chez-tools/test/index" '()))]
+      (let* ([state (response-result (request c "czlsp/test/index" '()))]
              [rss (resident-bytes (client-pid c))])
         (printf "index of ~a folders: ~a files in ~,1f s, complete ~a\n" (length folders) (vector-length (field state 'files))
           (seconds-since start) (field state 'complete))

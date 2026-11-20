@@ -93,7 +93,7 @@
           (fx<= (car reach) (summary-error-start e) (cdr reach)))))
 
   (define (refuse-error file e text-of)
-    (refuse 'rename "~a has an error at ~a: ~a; it hides what the code after it refers to, so renaming is refused until it is fixed, or until ~a is added to `exclude` in `.chez-tools`"
+    (refuse 'rename "~a has an error at ~a: ~a; it hides what the code after it refers to, so renaming is refused until it is fixed, or until ~a is added to `exclude` in `.cz`"
       (affected-path file) (error-place e text-of) (summary-error-message e) (affected-path file)))
 
   (define (check-no-errors! file)
@@ -428,7 +428,7 @@
                 [(and (not key) (not (string=? path (document-path doc))))
                  (refuse 'rename "`~a` is bound in ~a, which is analysed only through the file that includes it" old-name path)]
                 [(and key (not (definition-key-library key)) (imported-by-guessed-script? (open-entry snap path) path new-name))
-                 (refuse 'rename "`~a` is imported by ~a; renaming a definition to it breaks ~a if it is run with `--program`; set its `file-kind` to `script` in `.chez-tools` to allow it"
+                 (refuse 'rename "`~a` is imported by ~a; renaming a definition to it breaks ~a if it is run with `--program`; set its `file-kind` to `script` in `.cz` to allow it"
                    new-name path path)]
                 [else
                  (let* ([f (analysis-facts (snapshot-entry-good-analysis entry))]

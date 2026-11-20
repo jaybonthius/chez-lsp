@@ -115,8 +115,8 @@
 (define (expander-cache-directory)
   (let ([xdg (getenv "XDG_CACHE_HOME")] [home (getenv "HOME")])
     (cond
-      [(and xdg (fx> (string-length xdg) 0) (path-absolute? xdg)) (join-path xdg "chez-tools" "expander")]
-      [(and home (fx> (string-length home) 0)) (join-path home ".cache" "chez-tools" "expander")]
+      [(and xdg (fx> (string-length xdg) 0) (path-absolute? xdg)) (join-path xdg "cz" "expander")]
+      [(and home (fx> (string-length home) 0)) (join-path home ".cache" "cz" "expander")]
       [else #f])))
 
 (define (ensure-directory! dir)

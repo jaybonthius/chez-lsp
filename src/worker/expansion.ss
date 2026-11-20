@@ -1085,9 +1085,9 @@
 ;;; give the expected record shapes and facts.
 
 (define adapter-fixture-library
-  "(library (chez-tools-self-test one)
+  "(library (cz-self-test one)
   (export f g renamed strlen v1 k1 k2)
-  (import (chezscheme) (chez-tools-self-test two))
+  (import (chezscheme) (cz-self-test two))
   (include \"self-test-include.ss\")
   (define-record-type cell (fields value))
   (define count 0)
@@ -1108,17 +1108,17 @@
 ")
 
 (define adapter-fixture-program
-  "(import (chezscheme) (chez-tools-self-test one))
+  "(import (chezscheme) (cz-self-test one))
 (define (h n) (if (= n 0) (f 1) (h (- n 1))))
 (display (list (h 2) (g 1 2) v1))
 ")
 
 (define adapter-fixture-files
-  (list (cons "chez-tools-self-test/two.sls"
-              "(library (chez-tools-self-test two) (export (rename (id two-id))) (import (chezscheme)) (define (id x) x))\n")
-        (cons "chez-tools-self-test/self-test-include.ss" "(define (included-proc y) y)\n")
-        (cons "chez-tools-self-test/one.sls" adapter-fixture-library)
-        (cons "chez-tools-self-test/main.sps" adapter-fixture-program)))
+  (list (cons "cz-self-test/two.sls"
+              "(library (cz-self-test two) (export (rename (id two-id))) (import (chezscheme)) (define (id x) x))\n")
+        (cons "cz-self-test/self-test-include.ss" "(define (included-proc y) y)\n")
+        (cons "cz-self-test/one.sls" adapter-fixture-library)
+        (cons "cz-self-test/main.sps" adapter-fixture-program)))
 
 
 (define (json-field x key) (cond [(and (pair? x) (assq key x)) => cdr] [else #f]))
@@ -1165,7 +1165,7 @@
       [(not (let ([r (reference-at "two-id a")])
               (and r (equal? (vector-ref (vector-ref r 3) 0) "definition")
                    (let ([k (vector-ref (vector-ref r 3) 1)])
-                     (and (equal? (vector-ref k 1) (vector "chez-tools-self-test" "two"))
+                     (and (equal? (vector-ref k 1) (vector "cz-self-test" "two"))
                           (equal? (vector-ref k 3) "id"))))))
        "a renamed import does not resolve to the definition it renames"]
       [(not (let* ([r (reference-at "cell-value (make-cell")] [b (and r (local-target r) (binder-with-id (local-target r)))])

@@ -22,7 +22,7 @@
   ;; of one test, whose working directory is their project's root, can be
   ;; told from another test's.
   (define (make-project name entries)
-    (let ([root (format "/tmp/chez-tools-~a-~a" name (process-id))])
+    (let ([root (format "/tmp/cz-~a-~a" name (process-id))])
       (system (format "rm -rf '~a'" root))
       (for-each (lambda (e) (write-text! (string-append root "/" (car e)) (cdr e))) entries)
       (new-project root)))
@@ -68,7 +68,7 @@
     (filter
       (lambda (pid)
         (equal? (shell-output (format "readlink /proc/~a/cwd 2>/dev/null || true" pid)) (string-append root "\n")))
-      (processes-matching "chez-lsp-worker[.]so")))
+      (processes-matching "czlsp-worker[.]so")))
 
   (define-record-type hazard
     (nongenerative) (sealed #t)
@@ -182,7 +182,7 @@
 
   (define (hazard-project-entries h)
     (append
-      (list (cons ".chez-tools"
+      (list (cons ".cz"
                   (string-append "(root) (worker (timeout 3) (memory-limit 512))"
                     (if (assoc "preload.ss" (hazard-files h)) " (preload \"preload.ss\")" "")
                     "\n"))

@@ -3,7 +3,7 @@
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define references-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/base.sls"
               "(library (lib base)
   (export unless* helper)

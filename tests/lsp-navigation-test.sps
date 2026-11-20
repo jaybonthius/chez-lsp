@@ -3,7 +3,7 @@
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define navigation-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/base.sls"
               "(library (lib base)
   (export unless*)
@@ -195,7 +195,7 @@
 
 (test "hover links a binding Chez documents to its entry in the user's guide"
   (let* ([p (make-project "navigation-csug"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "main.sps" "(import (chezscheme))\n(define ht (make-eq-hashtable))\n(eq-hashtable-set! ht 'a 1)\n")))]
          [c (start-server)])
     (initialize! c '((textDocument (hover (contentFormat . #("markdown" "plaintext"))))))
@@ -215,7 +215,7 @@
 
 (test "hover shows the report's text for a binding R6RS documents, escaped for Markdown"
   (let* ([p (make-project "navigation-r6rs"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "main.sps" "(import (rnrs))\n(display (car '(1)))\n(display (case 1 [(1) 2] [else 3]))\n(define-syntax m (lambda (x) (syntax-case x () [(_ e) #'e])))\n(display (char->integer #\\a))\n")))]
          [c (start-server)])
     (initialize! c '((textDocument (hover (contentFormat . #("markdown" "plaintext"))))))
@@ -303,7 +303,7 @@
 
 (test "ranges count UTF-16 code units when the client names no encoding"
   (let* ([p (make-project "navigation-utf-16"
-              (list (cons ".chez-tools" "(root)\n")
+              (list (cons ".cz" "(root)\n")
                     (cons "main.sps" "(import (chezscheme))\n(define (g) \"\x1F600;\x1F600;\") (define value 1) (display (list \"\x1F600;\" value))\n")))]
          [c (start-server)])
     (initialize! c)
@@ -324,7 +324,7 @@
 ;; Identity is the name the reader decodes, not the spelling.
 (test "definition follows identifiers in bars, with hex escapes and under #!fold-case"
   (with-workspace (c p uri text) "navigation-identifiers"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "main.sps"
                 "#!chezscheme
 (import (chezscheme))

@@ -974,7 +974,7 @@
 ;; reach the fixtures' known bindings only through every kind of wrap
 ;; record.
 (define canonical-fixture-library
-  "(library (chez-tools-self-test syntax)
+  "(library (cz-self-test syntax)
   (export probe)
   (import (chezscheme))
   (define top 1)
@@ -990,8 +990,8 @@
 ")
 
 (define canonical-fixture-files
-  (list (cons "chez-tools-self-test/syntax.sls" canonical-fixture-library)
-        (cons "chez-tools-self-test/syntax.ss" canonical-fixture-script)))
+  (list (cons "cz-self-test/syntax.sls" canonical-fixture-library)
+        (cons "cz-self-test/syntax.ss" canonical-fixture-script)))
 
 (define (quoted-identifiers sh csh trees)
   (let ([found (make-eq-hashtable)])

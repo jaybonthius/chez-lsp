@@ -8,9 +8,9 @@
     (exit 2)))
 
 (unless (and (equal? (call-with-values scheme-version-number list) '(10 4 1)) (threaded?))
-  (fail "chez-lsp needs threaded Chez Scheme 10.4.1, not ~a~a"
+  (fail "czlsp needs threaded Chez Scheme 10.4.1, not ~a~a"
     (scheme-version) (if (threaded?) "" " (non-threaded)")))
 
 (exit
-  (guard (c [#t (fail "chez-lsp: ~a" (call-with-string-output-port (lambda (p) (display-condition c p))))])
+  (guard (c [#t (fail "czlsp: ~a" (call-with-string-output-port (lambda (p) (display-condition c p))))])
     (run-language-server (cdr (command-line)))))

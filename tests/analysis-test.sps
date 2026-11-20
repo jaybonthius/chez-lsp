@@ -1,7 +1,7 @@
 (import (chezscheme) (check) (hazards) (lsp analysis) (analysis document) (analysis config) (analysis project) (analysis text)
         (analysis diagnostic))
 
-(define project (make-project "analysis" (list (cons ".chez-tools" "(root)\n"))))
+(define project (make-project "analysis" (list (cons ".cz" "(root)\n"))))
 (define config (default-project-config (project-root project)))
 (define layout (compute-project-layout config #f))
 (define path (project-file project "includer.sls"))

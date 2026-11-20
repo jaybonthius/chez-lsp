@@ -15,7 +15,7 @@
   (import (chezscheme) (lsp json) (lsp framing) (analysis threads)
           (analysis posix))
 
-  (define server-program "build/bin/chez-lsp.so")
+  (define server-program "build/bin/czlsp.so")
   (define default-wait 10)
 
   (define-record-type client
@@ -150,7 +150,7 @@
                (equal? (field m 'params 'version) version))))
       'params))
 
-  (define (sync c) (request c "chez-tools/sync" '()))
+  (define (sync c) (request c "czlsp/sync" '()))
 
   (define initialize!
     (case-lambda

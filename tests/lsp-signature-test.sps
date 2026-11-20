@@ -3,7 +3,7 @@
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define signature-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/l.sls" "(library (lib l) (export twice) (import (chezscheme)) (define (twice x) (* 2 x)))\n")
         (cons "main.sps"
               (string-append

@@ -7,13 +7,13 @@
 ;; The owner makes its directory under TMPDIR when it starts its first
 ;; worker, so every directory this file's workers and programs make is
 ;; below one the test watches.
-(define base (format "/tmp/chez-tools-tmpdir-~a" (process-id)))
+(define base (format "/tmp/cz-tmpdir-~a" (process-id)))
 (system (format "rm -rf '~a'" base))
 (mkdir base #o700)
 (putenv "TMPDIR" base)
 
-(define program (string-append (current-directory) "/build/bin/chez-lsp-worker.so"))
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define program (string-append (current-directory) "/build/bin/czlsp-worker.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 
 (define (entries dir) (if (file-directory? dir) (list-sort string<? (directory-list dir)) '()))
 
@@ -41,7 +41,7 @@
         (loop)))))
 
 (define project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls" "(library (lib a) (export v) (import (chezscheme)) (define v 1))\n")
         (cons "main.sps" "(import (chezscheme) (lib a))\n(display v)\n")))
 
@@ -114,7 +114,7 @@
 
 (test "an importer analysed against an open library's unsaved text, which changes while a macro of it sleeps, leaves no copy once the server stops"
   (let ([p (make-project "dir-server-overlay"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "lib/a.sls" "(library (lib a) (export v) (import (chezscheme)) (define v 1))\n")
                    (cons "main.sps" "(import (chezscheme) (lib a))\n(display v)\n")))]
         [own (roots)]
@@ -134,11 +134,11 @@
     (check-equal? own (roots))
     (remove-project! p)))
 
-;; chez-lint is killed while its worker expands a macro that sleeps, so
+;; czlint is killed while its worker expands a macro that sleeps, so
 ;; neither it nor its worker cleans up.
 (test "the directory of an owner killed with its workers is removed by the next owner to start, and a finished owner's by itself"
   (let ([p (make-project "dir-owner"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "slow.sps" "(import (chezscheme))\n(define-syntax slow (lambda (x) (sleep (make-time 'time-duration 0 60)) #'1))\n(display (slow))\n")
                    (cons "fast.sps" "(import (chezscheme))\n(display 1)\n")))]
         [own (roots)])
@@ -161,8 +161,8 @@
     (remove-project! p)))
 
 (test "a language server removes stale directories as it starts and its own as it exits"
-  (let ([stale (make-temporary-directory (string-append base "/chez-tools-scratch-"))]
-        [unrelated (string-append base "/chez-tools-scratch-notes")]
+  (let ([stale (make-temporary-directory (string-append base "/cz-scratch-"))]
+        [unrelated (string-append base "/cz-scratch-notes")]
         [own (roots)])
     (mkdir (string-append stale "/worker-abcdef") #o700)
     (mkdir unrelated #o700)

@@ -91,7 +91,7 @@
   ;; or the cause of the refusal, as refusal-cause names it.
   (define (run-rename-case name dir file old new ks expected script? others run)
     (let* ([target (if script? (string-append (path-root file) ".ss") file)]
-           [entries (cons (cons ".chez-tools" "(root)\n(file-kind \"**/*.ss\" script)\n")
+           [entries (cons (cons ".cz" "(root)\n(file-kind \"**/*.ss\" script)\n")
                           (map (lambda (f)
                                  (cons (if (and script? (string=? f file)) target f)
                                        (read-file (string-append fixtures "/" (if (string=? dir "") f (string-append dir "/" f))))))
@@ -109,7 +109,7 @@
           (initialize! c '() (list (path->uri (project-root p))))
           (let* ([uri (path->uri (project-file p target))] [text (read-file (project-file p target))])
             (open-document! c uri 1 text)
-            (slow-request c "chez-tools/sync" '())
+            (slow-request c "czlsp/sync" '())
             (let* ([r (slow-request c "textDocument/rename"
                         (list (cons 'textDocument (list (cons 'uri uri)))
                               (cons 'position (position-of text (list-ref (occurrences text old) (car ks))))

@@ -1,6 +1,6 @@
 (library (lsp formatting)
   (export document-format-style document-formatting range-formatting on-type-formatting)
-  (import (chezscheme) (chez-fmt) (analysis config) (analysis text) (analysis diagnostic)
+  (import (chezscheme) (czfmt) (analysis config) (analysis text) (analysis diagnostic)
           (lsp protocol) (lsp state))
 
   ;; A request can arrive before the document's configuration has been

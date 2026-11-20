@@ -2,15 +2,15 @@
 
 (define (read-file path) (call-with-input-file path get-string-all))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 
 (define imports-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "a.sls" "(library (a)\n  (export f)\n  (import (chezscheme) (only (rnrs) car) (h))\n  (include \"body.ss\")\n  (define (unused-helper) 1)\n  (define (f) (g)))\n")
         (cons "body.ss" "(define (g) (helper 1))\n")
         (cons "h.sls" "(library (h) (export helper) (import (chezscheme)) (define (helper x) x))\n")))
 
-(test "the server reports unused imports once the import-drop test has run, and its settled diagnostics are chez-lint's"
+(test "the server reports unused imports once the import-drop test has run, and its settled diagnostics are czlint's"
   (let* ([p (make-project "lsp-lint-imports" imports-project)] [c (start-server)])
     (initialize! c '((general (positionEncodings . #("utf-32")))))
     (let ([uri (path->uri (project-file p "a.sls"))])
@@ -30,12 +30,12 @@
     (remove-project! p)))
 
 (define rules-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "a.sls" "(library (a)\n  (export f)\n  (import (chezscheme))\n  (define-syntax never-used (syntax-rules () [(_ x) x]))\n  (define (f x)\n    (list (case x [(a) 1] [(a) 2])\n          (error 'f \"bad ~a\" x)\n          (string-set! \"abc\" 0 #\\x)\n          (eq? x \"s\"))))\n")))
 
 ;; A patched worker's keyword facts are not what the rules read, so the
-;; server, whichever expander its workers run, finds what chez-lint finds.
-(test "the server reports the rules about standard forms and procedures as chez-lint does"
+;; server, whichever expander its workers run, finds what czlint finds.
+(test "the server reports the rules about standard forms and procedures as czlint does"
   (let* ([p (make-project "lsp-lint-rules" rules-project)] [c (start-server)])
     (initialize! c '((general (positionEncodings . #("utf-32")))))
     (let ([uri (path->uri (project-file p "a.sls"))])

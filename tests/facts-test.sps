@@ -5,16 +5,16 @@
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
 (define root (current-directory))
-(define worker-program (string-append root "/build/bin/chez-lsp-worker.so"))
+(define worker-program (string-append root "/build/bin/czlsp-worker.so"))
 (define fixtures (string-append root "/tests/fixtures/facts"))
 
 ;; The expected renderings are stored beside the fixtures; with this
 ;; variable set the test writes them instead, for review.
-(define regenerate? (let ([v (getenv "CHEZ_TOOLS_REGENERATE")]) (and v (not (string=? v "")))))
+(define regenerate? (let ([v (getenv "CZ_REGENERATE")]) (and v (not (string=? v "")))))
 
 (define expander
-  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/chez-tools/expander")]
-         [run (run-program (string-append root "/build/bin/chez-lsp-build-expander.so")
+  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/cz/expander")]
+         [run (run-program (string-append root "/build/bin/czlsp-build-expander.so")
                 (list (string-append root "/lib/ChezScheme") cache) root 120)]
          [key (utf8->string (program-output run))])
     (string-append cache "/" (substring key 0 (fx- (string-length key) 1)))))
@@ -223,7 +223,7 @@
     (lambda (included-lines patched?)
       (let* ([comments (lambda (n) (apply string-append (map (lambda (i) (format ";; line ~a\n" i)) (iota n))))]
              [p (make-project (format "facts-include-~a-~a" included-lines (if patched? "patched" "stock"))
-                  (list (cons ".chez-tools" "(root)\n")
+                  (list (cons ".cz" "(root)\n")
                         (cons "lib/a.sls" (string-append "(library (lib a) (export f) (import (chezscheme)) (include \"b.ss\"))\n"
                                             (comments (fx- 40 included-lines))))
                         (cons "lib/b.ss" (string-append (comments included-lines) "(define (f x) (let ([unused 1]) x))\n"))

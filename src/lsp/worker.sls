@@ -83,7 +83,7 @@
   ;; point leaves nothing behind. Those directories are in one the owning
   ;; process keeps locked while it has workers, so one that a process killed
   ;; before its cleanup left behind is unlocked and is removed by the next.
-  (define scratch-prefix "chez-tools-scratch-")
+  (define scratch-prefix "cz-scratch-")
   (define scratch-mutex (make-mutex))
 
   (define-record-type scratch
@@ -164,7 +164,7 @@
                          (let ([cwd (current-directory)])
                            (if (string=? dir "") cwd (string-append cwd "/" dir)))
                          dir)
-                     "/chez-lsp-worker.so")))
+                     "/czlsp-worker.so")))
 
   (define (configure-message config layout)
     (let ([lint (config-lint config)])

@@ -25,8 +25,8 @@
 ;; The last names a file that exists, so requests on it while it is not
 ;; open read it from disk.
 (define uris
-  (vector "file:///tmp/chez-tools-fuzz/a.ss" "file:///tmp/chez-tools-fuzz/b.sls" "untitled:1"
-          "file:///proc/self/../x.ss" "file:///tmp/%zz" "http://example.org/x" "file:///tmp/chez-tools-fuzz/c.sps"
+  (vector "file:///tmp/cz-fuzz/a.ss" "file:///tmp/cz-fuzz/b.sls" "untitled:1"
+          "file:///proc/self/../x.ss" "file:///tmp/%zz" "http://example.org/x" "file:///tmp/cz-fuzz/c.sps"
           (string-append "file://" (current-directory) "/tests/fixtures/eglot/navigation/main.sps")))
 
 (define pieces '#("(" ")" "[" "]" "a" " " "\n" "\r\n" "\"" "#|" "|#" "#;" "\x1F600;" "λ" "#\\" "'" "#("))
@@ -88,23 +88,23 @@
       [(1) (list (cons 'textDocument (text-document)) (cons 'position (random-element strange-values)))]
       [else (list (cons 'textDocument (text-document)) (cons 'position (random-position)))]))
   (case (random 15)
-    [(0) (values "chez-tools/test/run"
+    [(0) (values "czlsp/test/run"
            (if (fx= 0 (random 5))
                (list (cons 'milliseconds (random-element strange-values)))
                (list (cons 'milliseconds (random 15)) (cons 'fail (fx= 0 (random 4))))))]
-    [(1) (values "chez-tools/sync" '())]
-    [(2) (values "chez-tools/test/documentText" (list (cons 'textDocument (text-document))))]
-    [(3) (values "chez-tools/test/hold" (list (cons 'held (fx= 0 (random 3)))))]
+    [(1) (values "czlsp/sync" '())]
+    [(2) (values "czlsp/test/documentText" (list (cons 'textDocument (text-document))))]
+    [(3) (values "czlsp/test/hold" (list (cons 'held (fx= 0 (random 3)))))]
     [(4) (values "initialize" (list (cons 'capabilities (random-element strange-values))))]
     [(5) (values (pick "textDocument/hover" "$/unknown" "workspace/symbol" "textDocument/references" "textDocument/rename") '())]
-    [(6) (values "chez-tools/test/run" (random-element strange-values))]
+    [(6) (values "czlsp/test/run" (random-element strange-values))]
     [(7) (values "textDocument/codeAction"
            (list (cons 'textDocument (text-document))
                  (cons 'range (list (cons 'start (random-position)) (cons 'end (random-position))))
                  (cons 'context (if (fx= 0 (random 3))
                                     (random-element strange-values)
                                     (list (cons 'diagnostics (vector (random-element strange-values))))))))]
-    [(8) (values "chez-tools/test/documentText" (random-element strange-values))]
+    [(8) (values "czlsp/test/documentText" (random-element strange-values))]
     [(9) (values (pick "textDocument/definition" "textDocument/documentHighlight" "textDocument/completion"
                        "textDocument/hover" "textDocument/signatureHelp" "textDocument/prepareRename")
            (at-position))]
@@ -144,8 +144,8 @@
     [(0) (let ([bv (make-bytevector (random 40))])
            (do ([i 0 (fx+ i 1)]) ((fx= i (bytevector-length bv)) bv) (bytevector-u8-set! bv i (random 256))))]
     [(1) (json->bytevector (random-element strange-values))]
-    [(2) (json->bytevector (list (cons 'jsonrpc (random-element strange-values)) (cons 'method "chez-tools/sync")))]
-    [(3) (json->bytevector (list (cons 'jsonrpc "2.0") (cons 'id 'null) (cons 'method "chez-tools/sync")))]
+    [(2) (json->bytevector (list (cons 'jsonrpc (random-element strange-values)) (cons 'method "czlsp/sync")))]
+    [(3) (json->bytevector (list (cons 'jsonrpc "2.0") (cons 'id 'null) (cons 'method "czlsp/sync")))]
     [else (json->bytevector (list (cons 'jsonrpc "2.0") (cons 'id (random 5)) (cons 'result 1)))]))
 
 (define (frame body)
@@ -157,7 +157,7 @@
 
 (define outcomes (make-hashtable equal-hash equal?))
 
-(define asked-for-failure "Exception in chez-tools/test/run: the test asked for a failure")
+(define asked-for-failure "Exception in czlsp/test/run: the test asked for a failure")
 
 ;; An internal error is a bug unless the request asked for it.
 (define (tally-outcomes! c round)
@@ -197,8 +197,8 @@
                    (loop (fx+ k 1) (+ next-id 1) (if (fx< (length recent) 8) (cons id recent) (cons id (list-head recent 7))))))]
               [(1) (send-json! c (random-notification recent)) (loop (fx+ k 1) next-id recent)]
               [else (send-bytes! c (frame (junk-body))) (loop (fx+ k 1) next-id recent)])))
-        (request c "chez-tools/test/hold" '((held . #f)))
-        (let ([last (send-request c "chez-tools/sync" '())])
+        (request c "czlsp/test/hold" '((held . #f)))
+        (let ([last (send-request c "czlsp/sync" '())])
           (await-response c last)
           (await-quiet c 1)
           (let-values ([(ids counts) (hashtable-entries sent)])

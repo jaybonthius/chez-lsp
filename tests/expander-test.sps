@@ -4,12 +4,12 @@
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
 (define bin (string-append (current-directory) "/build/bin"))
-(define worker-program (string-append bin "/chez-lsp-worker.so"))
-(define builder-program (string-append bin "/chez-lsp-build-expander.so"))
+(define worker-program (string-append bin "/czlsp-worker.so"))
+(define builder-program (string-append bin "/czlsp-build-expander.so"))
 (define source (string-append (current-directory) "/lib/ChezScheme"))
 
 (define (fresh-directory name)
-  (let ([dir (format "/tmp/chez-tools-~a-~a" name (process-id))])
+  (let ([dir (format "/tmp/cz-~a-~a" name (process-id))])
     (system (format "rm -rf '~a'" dir))
     (mkdir dir #o700)
     dir))
@@ -80,7 +80,7 @@
 (define (read-bytes path) (call-with-port (open-file-input-port path) get-bytevector-all))
 (define (write-bytes! path bv) (call-with-port (open-file-output-port path (file-options no-fail)) (lambda (out) (put-bytevector out bv))))
 
-(define project (make-project "expander-worker" (list (cons ".chez-tools" "(root)\n"))))
+(define project (make-project "expander-worker" (list (cons ".cz" "(root)\n"))))
 
 (define (first-message dir . arguments)
   (let* ([events (make-mailbox)]

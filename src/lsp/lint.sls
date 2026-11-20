@@ -340,9 +340,9 @@
       (lint-rule ambiguous-library
         (category correctness) (source compiler) (default-severity error) (enabled #t) (suppressible #f)
         (summary "An imported library is supplied by more than one library root of the project.")
-        (rationale "Chez would load whichever root comes first in its library directories, with no message; the tools do not guess, and treat the library as not found until library-directories in .chez-tools gives the order or exclude removes the other copies.")
+        (rationale "Chez would load whichever root comes first in its library directories, with no message; the tools do not guess, and treat the library as not found until library-directories in .cz gives the order or exclude removes the other copies.")
         (bad-example "src/a/b.sls and tests/a/b.sls both define (a b), and a file imports (a b)")
-        (good-example "(library-directories \"src\" \"tests\") in the project's .chez-tools")
+        (good-example "(library-directories \"src\" \"tests\") in the project's .cz")
         (check (compiler-findings 'ambiguous-library)))
 
       (lint-rule argument-count
@@ -440,7 +440,7 @@
       (lint-rule unused-macro
         (category suspicious) (source expansion) (default-severity warning) (enabled #t) (suppressible #t)
         (summary "A macro is defined but its name appears nowhere else.")
-        (rationale "A define-syntax whose name no other token of the file, of a file it includes, or of its export clause mentions is never used. The definition-forms and syntax-binding-forms of .chez-tools say which forms define a macro. Scripts are not checked, because files that load them use their macros.")
+        (rationale "A define-syntax whose name no other token of the file, of a file it includes, or of its export clause mentions is never used. The definition-forms and syntax-binding-forms of .cz say which forms define a macro. Scripts are not checked, because files that load them use their macros.")
         (bad-example "(library (a) (export f) (import (chezscheme)) (define-syntax swap! (syntax-rules () [(_ a b) (let ([t a]) (set! a b) (set! b t))])) (define (f) 1))")
         (good-example "(library (a) (export f) (import (chezscheme)) (define (f) 1))")
         (check unused-macro-findings))
@@ -553,7 +553,7 @@
         (category correctness) (source reader) (default-severity warning) (enabled #t) (suppressible #f)
         (summary "A suppression comment covers no finding, or names a rule that cannot be suppressed.")
         (rationale "A suppression that does nothing hides nothing today but will hide a real finding later.")
-        (bad-example "(define x 1) ; chez-lint: ignore argument-count")
+        (bad-example "(define x 1) ; czlint: ignore argument-count")
         (good-example "(define x 1)")
         (check (lambda (input) '())))
 
@@ -569,7 +569,7 @@
 
       (lint-rule configuration-error
         (category correctness) (source reader) (default-severity error) (enabled #t) (suppressible #f)
-        (summary "A .chez-tools file cannot be read as a configuration.")
+        (summary "A .cz file cannot be read as a configuration.")
         (rationale "The project's files are checked with the default configuration until the file is fixed, which may not be what the project needs.")
         (bad-example "(lint (disable no-such-rule))")
         (good-example "(lint (disable argument-count))")
@@ -600,7 +600,7 @@
         (let ([name (rule-mention-name m)])
           (define (fail! message)
             (raise (condition (make-config-error (rule-mention-path m) (rule-mention-start m) (rule-mention-end m))
-                     (make-who-condition 'chez-tools)
+                     (make-who-condition 'cz)
                      (make-message-condition message))))
           (cond
             [(not (find-rule name)) (fail! (format "there is no rule named ~a" name))]
@@ -687,7 +687,7 @@
         [(blank? (string-ref s i)) (loop (fx+ i 1) #f (if start (cons (cons start i) acc) acc))]
         [else (loop (fx+ i 1) (or start i) acc)])))
 
-  (define suppression-prefix "chez-lint:")
+  (define suppression-prefix "czlint:")
 
   (define (parse-suppression text)
     (let* ([n (string-length text)]

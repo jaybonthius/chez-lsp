@@ -48,7 +48,7 @@
                   (append (list "emacs" "-Q" "--batch") options
                           (list "-l" "tests/eglot-smoke.el"
                                 (self-executable-path)
-                                (string-append (current-directory) "/build/bin/chez-lsp.so")
+                                (string-append (current-directory) "/build/bin/czlsp.so")
                                 fixture))
                   60)])
     (unless (memv (exit-status-code status) (list 0 skipped-status)) (display output))
@@ -68,19 +68,19 @@
       (begin
         (test "Eglot shows a reader error in a fixture"
           (check-smoke emacs "tests/fixtures/eglot/broken.ss"
-            "eglot: eglot-error at line 4: chez-lint [read-error]: unexpected end-of-file reading list"))
+            "eglot: eglot-error at line 4: czlint [read-error]: unexpected end-of-file reading list"))
         (test "Eglot shows an argument-count warning from Chez's compiler"
           (check-smoke emacs "tests/fixtures/eglot/arity.sls"
-            "eglot: eglot-warning at line 4: chez-lint [argument-count]: possible incorrect argument count in call (car 1 2)"))
+            "eglot: eglot-warning at line 4: czlint [argument-count]: possible incorrect argument count in call (car 1 2)"))
         (test "Eglot shows an unbound identifier from Chez's expander"
           (check-smoke emacs "tests/fixtures/eglot/unbound.sls"
-            "eglot: eglot-error at line 4: chez-lint [unbound-identifier]: attempt to reference unbound identifier undefined-thing"))
+            "eglot: eglot-error at line 4: czlint [unbound-identifier]: attempt to reference unbound identifier undefined-thing"))
         (test "Eglot jumps to a procedure's and a macro's definition in another file"
           (let-values ([(status output)
                         (run-program emacs
                           (list "emacs" "-Q" "--batch" "-l" "tests/eglot-definition.el"
                                 (self-executable-path)
-                                (string-append (current-directory) "/build/bin/chez-lsp.so")
+                                (string-append (current-directory) "/build/bin/czlsp.so")
                                 "tests/fixtures/eglot/navigation/main.sps" "area" "my-when")
                           60)])
             (if (eqv? skipped-status (exit-status-code status))
@@ -94,7 +94,7 @@
                         (run-program emacs
                           (list "emacs" "-Q" "--batch" "-l" "tests/eglot-format.el"
                                 (self-executable-path)
-                                (string-append (current-directory) "/build/bin/chez-lsp.so")
+                                (string-append (current-directory) "/build/bin/czlsp.so")
                                 "tests/fixtures/eglot/unformatted.ss")
                           60)])
             (if (eqv? skipped-status (exit-status-code status))

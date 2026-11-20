@@ -3,7 +3,7 @@
 
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
-(define program (string-append (current-directory) "/build/bin/chez-lsp-worker.so"))
+(define program (string-append (current-directory) "/build/bin/czlsp-worker.so"))
 
 (define (next-event events seconds)
   (let ([e (mailbox-take! events (deadline-after seconds))])
@@ -56,7 +56,7 @@
            (or (string=? needle (substring haystack i (+ i n))) (loop (+ i 1)))))))
 
 (define project
-  (list (cons ".chez-tools" "(root)\n(file-kind \"**/*.ss\" script)\n")
+  (list (cons ".cz" "(root)\n(file-kind \"**/*.ss\" script)\n")
         (cons "lib/a.sls" "(library (lib a) (export f m) (import (chezscheme))\n  (define (f x) (list 'a x))\n  (define-syntax m (lambda (s) #`(quote #,car))))\n")
         (cons "lib/b.sls" "(library (lib b) (export g) (import (chezscheme) (lib a))\n  (define cell (vector 'b))\n  (define (g y) (list (f y) cell #'g)))\n")
         (cons "prog.sps" "(import (chezscheme) (lib b))\n(define (h z) (g z))\n(display (h 1))\n")
@@ -105,7 +105,7 @@
 (test "the rename probes of quoted procedures are written by their code and relocations"
   (let* ([names '("name-closure.ss" "same-closure.ss")]
          [p (make-project "verify-quoted-proc"
-              (cons (cons ".chez-tools" "(root)\n(file-kind \"**/*.ss\" script)\n")
+              (cons (cons ".cz" "(root)\n(file-kind \"**/*.ss\" script)\n")
                     (map (lambda (name)
                            (cons name (call-with-input-file (string-append "tests/fixtures/rename/quoted-proc/" name) get-string-all)))
                          names)))])
@@ -120,7 +120,7 @@
 
 (test "a program quoting an eq? hashtable gives one canonical text in six fresh workers"
   (let ([p (make-project "verify-hashtable"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "main.sps"
                          "(import (chezscheme))\n(define-syntax table (lambda (s) (let ([h (make-eq-hashtable)]) (hashtable-set! h 'one 1) (hashtable-set! h 'two 2) (hashtable-set! h 'three 3) #`(quote #,h))))\n(display (hashtable-keys (table)))\n")))])
     (let ([texts (map (lambda (i) (verified-text p "main.sps")) (iota 6))])
@@ -132,7 +132,7 @@
 ;; may send before the server has consumed them.
 (test "a verification worker sends two chunks of its text and waits until one is consumed"
   (let ([p (make-project "verify-window"
-             (list (cons ".chez-tools" "(root)\n")
+             (list (cons ".cz" "(root)\n")
                    (cons "main.sps"
                          (format "(import (chezscheme))\n(define big '~s)\n(display (vector-length big))\n"
                            (list->vector (iota 20000))))))])

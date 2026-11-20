@@ -250,7 +250,7 @@
         (list (cons 'range (span->json-range t encoding (diagnostic-start d) (diagnostic-end d)))
               (cons 'severity (severity->json (diagnostic-severity d)))
               (cons 'code (symbol->string (diagnostic-rule d)))
-              (cons 'source "chez-lint")
+              (cons 'source "czlint")
               (cons 'message (diagnostic-message d)))
         (if (null? tags) '() (list (cons 'tags (list->vector tags))))
         (if (null? related) '() (list (cons 'relatedInformation (list->vector related))))))))

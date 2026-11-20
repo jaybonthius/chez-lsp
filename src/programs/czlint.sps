@@ -5,18 +5,18 @@
 (define tool-version "0.1")
 
 (define usage
-  "usage: chez-lint [--format text|json] [--fail-level error|warning|information|hint] [--jobs N]
-                 [--config FILE] [--verbose] PATH...
-       chez-lint [--config FILE] --print-layout PATH...
-       chez-lint explain RULE
-       chez-lint rules
+  "usage: czlint [--format text|json] [--fail-level error|warning|information|hint] [--jobs N]
+              [--config FILE] [--verbose] PATH...
+       czlint [--config FILE] --print-layout PATH...
+       czlint explain RULE
+       czlint rules
 
 Reports Chez's own errors and warnings and the lint rules' findings for each
 file, and for each Scheme file under each directory. --print-layout prints,
 for each path's project, where its libraries are looked for and how that was
 decided, and checks nothing.
 
-Without library-directories in the project's .chez-tools, the libraries are
+Without library-directories in the project's .cz, the libraries are
 looked for in Akku's .akku/lib when the project has one, and otherwise in
 the roots that the project's own library files imply: a file ROOT/a/b.sls
 that defines (a b) puts ROOT on the list. A library that two such roots
@@ -25,10 +25,10 @@ supply is reported at each import of it rather than resolved by order.
 Analysing a file expands and compiles it, which runs its macros and every
 eval-when form, as compiling it with Chez would; each analysis runs in a
 worker process with a memory limit and a timeout. The workers of one
-chez-lint process share a memory budget, half of the machine's or the
-cgroup's memory by default; several chez-lint processes or language servers
+czlint process share a memory budget, half of the machine's or the
+cgroup's memory by default; several czlint processes or language servers
 do not share it, and when the machine runs out the kernel ends workers
-before chez-lint.
+before czlint.
 
 Exit status: 0 when no finding is at or above --fail-level (warning by
 default), 1 when one is, 2 on a usage, configuration or internal error, or
@@ -160,7 +160,7 @@ when no file could be checked.
                 (hashtable-set! layouts root layout)
                 (set! order (cons layout order))
                 (let ([err (transcoded-port (standard-error-port) (native-transcoder))])
-                  (for-each (lambda (n) (fprintf err "chez-lint: note: ~a\n" n)) (project-layout-notes layout))
+                  (for-each (lambda (n) (fprintf err "czlint: note: ~a\n" n)) (project-layout-notes layout))
                   (flush-output-port err))
                 layout))))
       (lambda () (reverse order)))))
@@ -319,7 +319,7 @@ when no file could be checked.
 (define (main arguments)
   (cond
     [(and (pair? arguments) (string=? (car arguments) "explain"))
-     (unless (= (length arguments) 2) (fail "usage: chez-lint explain RULE"))
+     (unless (= (length arguments) 2) (fail "usage: czlint explain RULE"))
      (explain (cadr arguments))
      0]
     [(and (pair? arguments) (string=? (car arguments) "rules") (null? (cdr arguments)))
@@ -332,7 +332,7 @@ when no file could be checked.
                      (lambda (line) (mailbox-post! log-mailbox line))
                      (lambda (line) (void)))])
        (thread-port-maker
-         (lambda (name) (make-line-output-port name (lambda (line) (log (format "chez-lint ~a: ~a" name line))))))
+         (lambda (name) (make-line-output-port name (lambda (line) (log (format "czlint ~a: ~a" name line))))))
        (when (options-verbose? options)
          (fork-thread
            (lambda ()
@@ -418,7 +418,7 @@ when no file could be checked.
             [else 0]))))))
 
 (unless (and (equal? (call-with-values scheme-version-number list) '(10 4 1)) (threaded?))
-  (fail "chez-lint needs threaded Chez Scheme 10.4.1, not ~a~a"
+  (fail "czlint needs threaded Chez Scheme 10.4.1, not ~a~a"
     (scheme-version) (if (threaded?) "" " (non-threaded)")))
 
 ;; An ignored SIGCHLD inherited from the launcher would let the kernel reap
@@ -439,7 +439,7 @@ when no file could be checked.
 (exit
   (guard (c [(config-error? c)
              (fail "~a: error: ~a" (config-error-location c) (condition-message c))]
-            [#t (fail "chez-lint: ~a" (condition->string c))])
+            [#t (fail "czlint: ~a" (condition->string c))])
     (let ([status (main (cdr (command-line)))])
       (remove-worker-directories!)
       status)))

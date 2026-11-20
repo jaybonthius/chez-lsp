@@ -61,7 +61,7 @@
 (test "diagnostics convert with tags only when the client supports them"
   (let ([t (make-text "(x\n y)")]
         [d (make-diagnostic 'unused (severity warning) 3 4 "unused" '() (diagnostic-tag-set unnecessary))])
-    (check-equal? `((range . ,(range 1 0 1 1)) (severity . 2) (code . "unused") (source . "chez-lint")
+    (check-equal? `((range . ,(range 1 0 1 1)) (severity . 2) (code . "unused") (source . "czlint")
                     (message . "unused"))
                   (diagnostic->json d t 'utf-16 (parse-client-capabilities '()) nowhere))
     (check-equal? '#(1)

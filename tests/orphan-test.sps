@@ -1,6 +1,6 @@
 (import (chezscheme) (check) (hazards) (lsp-client) (analysis posix) (analysis path) (analysis threads))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 
 (define (looping-library helper)
   (format "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (system \"sleep ~a &\") (let loop () (loop))))\n  (define v (m)))\n" helper))
@@ -10,7 +10,7 @@
 (define (project-with name helper preload?)
   (make-project name
     (append
-      (list (cons ".chez-tools" (if preload? "(root) (preload \"preload.ss\")\n" "(root)\n")))
+      (list (cons ".cz" (if preload? "(root) (preload \"preload.ss\")\n" "(root)\n")))
       (if preload?
           (list (cons "preload.ss" (format "(system \"sleep ~a &\") (let loop () (loop))\n" helper))
                 (cons "a.sls" "(library (a) (export) (import (chezscheme)))\n"))
@@ -109,10 +109,10 @@
 
 (test "a server started with SIGCHLD and SIGHUP ignored still sees a worker die and replaces it"
   (let* ([p (make-project "signal-state"
-              (list (cons ".chez-tools" "(root)\n")
+              (list (cons ".cz" "(root)\n")
                     (cons "a.sls" "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (load-shared-object \"libc.so.6\") ((foreign-procedure \"kill\" (int int) int) ((foreign-procedure \"getpid\" () int)) 9)))\n  (define v (m)))\n")
                     (cons "b.sls" "(library (b) (export f) (import (chezscheme)) (define-syntax m (lambda (x) (sleep (make-time 'time-duration 0 1)) #'1)) (define v (m)) (define (f) (car 1 2)))\n")))]
-         [c (start-server '("--test") "build/bin/chez-lsp.so"
+         [c (start-server '("--test") "build/bin/czlsp.so"
               (list "/bin/sh" "-c" "trap '' CHLD HUP; exec \"$0\" \"$@\""))])
     (initialize! c)
     (let ([a (path->uri (project-file p "a.sls"))] [b (path->uri (project-file p "b.sls"))])

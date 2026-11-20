@@ -326,7 +326,7 @@
 (define (run-worker arguments)
   (unless (and (equal? (call-with-values scheme-version-number list) '(10 4 1)) (threaded?))
     (let ([err (transcoded-port (standard-error-port) (native-transcoder))])
-      (fprintf err "chez-lsp-worker needs threaded Chez Scheme 10.4.1, not ~a\n" (scheme-version))
+      (fprintf err "czlsp-worker needs threaded Chez Scheme 10.4.1, not ~a\n" (scheme-version))
       (flush-output-port err)
       (exit-immediately 2)))
   (let-values ([(memory expander-dir) (worker-arguments arguments)])

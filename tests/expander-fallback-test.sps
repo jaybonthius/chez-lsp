@@ -3,7 +3,7 @@
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define (fresh-directory name)
-  (let ([dir (format "/tmp/chez-tools-~a-~a" name (process-id))])
+  (let ([dir (format "/tmp/cz-~a-~a" name (process-id))])
     (system (format "rm -rf '~a'" dir))
     (mkdir dir #o700)
     dir))
@@ -16,7 +16,7 @@
 (define (programs-with-expander name doctor!)
   (let* ([dir (fresh-directory name)] [src (string-append dir "/expander-src")])
     (for-each (lambda (p) (system (format "cp '~a/~a' '~a/'" bin p dir)))
-      '("chez-lsp.so" "chez-lsp-worker.so" "chez-lsp-build-expander.so"))
+      '("czlsp.so" "czlsp-worker.so" "czlsp-build-expander.so"))
     (system (format "mkdir -p '~a/s' && cp '~a'/s/*.ss '~a'/s/*.def '~a/s/' && cp -r '~a/nanopass' '~a/'"
               src source source src source src))
     (doctor! (string-append src "/s/syntax.ss"))
@@ -27,7 +27,7 @@
     (lambda (out) (set-port-position! out (port-length out)) (put-string out text))))
 
 (define navigation-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/shapes.sls"
               "(library (lib shapes) (export area) (import (chezscheme))\n  (define (area x) (* x x)))\n")
         (cons "main.sps"
@@ -57,7 +57,7 @@
 (define (session programs cache name check-session)
   (let ([p (make-project (string-append "project-" name) navigation-project)] [saved (getenv "XDG_CACHE_HOME")])
     (putenv "XDG_CACHE_HOME" cache)
-    (let ([c (start-server '("--test") (string-append programs "/chez-lsp.so"))])
+    (let ([c (start-server '("--test") (string-append programs "/czlsp.so"))])
       (putenv "XDG_CACHE_HOME" saved)
       (dynamic-wind
         (lambda () (initialize! c))
@@ -73,7 +73,7 @@
           (remove-project! p))))))
 
 (define (entries cache)
-  (let ([dir (string-append cache "/chez-tools/expander")])
+  (let ([dir (string-append cache "/cz/expander")])
     (if (file-directory? dir) (list-sort string<? (directory-list dir)) '())))
 
 (define (suffixed? suffix name)
@@ -110,7 +110,7 @@
   (let* ([programs (programs-with-expander "fallback-damaged" (lambda (syntax) (void)))]
          [cache (fresh-directory "fallback-damaged-cache")])
     (session programs cache "fallback-built" (lambda (c uri text) (check (vector? (response-result (ask c uri text "textDocument/definition" "twice (display" 2))))))
-    (let* ([names (entries cache)] [entry (string-append cache "/chez-tools/expander/" (car names) "/syntax-observer.so")])
+    (let* ([names (entries cache)] [entry (string-append cache "/cz/expander/" (car names) "/syntax-observer.so")])
       (check-equal? 1 (length names))
       (let ([bv (call-with-port (open-file-input-port entry) get-bytevector-all)])
         (bytevector-u8-set! bv 1000 (fxlogxor (bytevector-u8-ref bv 1000) 1))
@@ -133,7 +133,7 @@
     (check (has-marker? (entries cache)))
     (let ([marker (find (lambda (n) (suffixed? ".does-not-work" n)) (entries cache))])
       (when marker
-        (let ([datum (call-with-input-file (string-append cache "/chez-tools/expander/" marker) read)])
+        (let ([datum (call-with-input-file (string-append cache "/cz/expander/" marker) read)])
           (check (assq 'reason datum))
           (check (assq 'date datum))))
       (session programs cache "fallback-exit-3"
@@ -150,14 +150,14 @@
     (session programs cache "fallback-loop-2" stock-session-checks)
     (check (has-failed-entry? (entries cache)))
     (check (not (has-marker? (entries cache))))
-    (check (wait-until 2 (lambda () (null? (processes-matching (string-append programs "/chez-lsp-worker[.]so"))))))
+    (check (wait-until 2 (lambda () (null? (processes-matching (string-append programs "/czlsp-worker[.]so"))))))
     (system (format "rm -rf '~a' '~a'" programs cache))))
 
 (test "a worker whose expansion adapter fails its self-test keeps diagnostics and refuses semantic requests"
   (let ([p (make-project "adapter-doctored" navigation-project)])
-    (putenv "CHEZ_TOOLS_TEST_DOCTORED_SHAPES" "1")
+    (putenv "CZ_TEST_DOCTORED_SHAPES" "1")
     (let ([c (start-server)])
-      (putenv "CHEZ_TOOLS_TEST_DOCTORED_SHAPES" "")
+      (putenv "CZ_TEST_DOCTORED_SHAPES" "")
       (initialize! c)
       (let* ([uri (path->uri (project-file p "main.sps"))]
              [text (string-append (read-file (project-file p "main.sps")) "(car 1 2)\n")])
@@ -172,7 +172,7 @@
     (remove-project! p)))
 
 (define (faulting-project name once?)
-  (let ([p (make-project name (list (cons ".chez-tools" "(root)\n")))])
+  (let ([p (make-project name (list (cons ".cz" "(root)\n")))])
     (call-with-output-file (project-file p "main.sps")
       (lambda (out)
         (fprintf out "(import (chezscheme))\n")

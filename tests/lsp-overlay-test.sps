@@ -9,7 +9,7 @@
   (let ([ps (publications c uri)]) (if (null? ps) '() (codes (car (last-pair ps))))))
 
 (define overlay-project
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (include \"part.ss\") (define (f) x))\n")
         (cons "lib/part.ss" "(define x 1)\n")
         (cons "part.ss" "(define unrelated 2)\n")
@@ -48,7 +48,7 @@
 
 (test "an edit of an unsaved document that an analysed file does not depend on leaves that file's worker to it"
   (let* ([p (make-project "overlay-unrelated"
-              (list (cons ".chez-tools" "(root)\n")
+              (list (cons ".cz" "(root)\n")
                     (cons "a.sps" "(import (chezscheme))\n(display 1)\n")
                     (cons "b.sps" "(import (chezscheme))\n(display 2)\n")))]
          [c (start-server)])
@@ -70,7 +70,7 @@
 
 (test "an unsaved library a script imports past its first form is analysed from its open text"
   (let* ([p (make-project "overlay-script-import"
-              (list (cons ".chez-tools" "(root)\n")
+              (list (cons ".cz" "(root)\n")
                     (cons "lib/b.sls" "(library (lib b) (export k) (import (chezscheme)) (define k 1))\n")
                     (cons "script.ss" "(display 1)\n")))]
          [c (start-server)])

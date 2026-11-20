@@ -97,7 +97,7 @@
                     void
                     (lambda ()
                       (spawn-process (self-executable-path)
-                        (list "scheme" "-q" "--program" (beside program "chez-lsp-build-expander.so")
+                        (list "scheme" "-q" "--program" (beside program "czlsp-build-expander.so")
                               "--memory" (number->string memory)
                               (expander-build-source build) (expander-build-cache build))
                         (list (cons 0 null) (cons 1 theirs) (cons 2 theirs))

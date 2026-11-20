@@ -93,7 +93,7 @@
   (define (log! s level fmt . args)
     (when (fx<= (level-rank level) (level-rank (server-log-level s)))
       (mailbox-post! (server-log-mailbox s)
-        (format "chez-lsp ~a: ~?\n" level fmt args))))
+        (format "czlsp ~a: ~?\n" level fmt args))))
 
   (define (post-state! s m) (mailbox-post! (server-state-mailbox s) m))
 
@@ -163,7 +163,7 @@
          (lambda (line)
            (let ([dropped (mailbox-dropped-count mailbox)])
              (when (> dropped reported)
-               (put! (format "chez-lsp warning: ~a log entries were dropped\n" (- dropped reported)))
+               (put! (format "czlsp warning: ~a log entries were dropped\n" (- dropped reported)))
                (set! reported dropped)))
            (put! line))
          (lambda () (guard (c [(i/o-error? c) (void)]) (flush-output-port port))))
@@ -607,7 +607,7 @@
       (unless (project-layout-same? known layout)
         (send! s (lsp-notification "window/logMessage"
                    (list (cons 'type 3)
-                         (cons 'message (format "chez-lsp: ~{~a~^\n~}" (project-layout->lines layout)))))))
+                         (cons 'message (format "czlsp: ~{~a~^\n~}" (project-layout->lines layout)))))))
       (when (and known (not (project-layout-same-for-analysis? known layout)))
         (for-each
           (lambda (other)
@@ -775,7 +775,7 @@
     (unless (outstanding-work? s)
       (vector-for-each
         (lambda (p)
-          (when (and (parked? p) (equal? (pending-method p) "chez-tools/sync"))
+          (when (and (parked? p) (equal? (pending-method p) "czlsp/sync"))
             (hashtable-delete! (server-pending s) (pending-id p))
             (respond! s (pending-id p) 'null)))
         (hashtable-values (server-pending s)))))
@@ -806,7 +806,7 @@
              (canonical-path file)))))
 
   (define (send-request! s method params on-response)
-    (let ([id (format "chez-lsp-~a" (server-next-outgoing s))])
+    (let ([id (format "czlsp-~a" (server-next-outgoing s))])
       (server-next-outgoing-set! s (+ (server-next-outgoing s) 1))
       (hashtable-set! (server-outgoing s) id on-response)
       (send! s (lsp-request id method params))
@@ -831,7 +831,7 @@
       (send-request! s "client/registerCapability"
         (list (cons 'registrations
                 (vector
-                  (list (cons 'id "chez-lsp-watched-files")
+                  (list (cons 'id "czlsp-watched-files")
                         (cons 'method "workspace/didChangeWatchedFiles")
                         (cons 'registerOptions
                           (list (cons 'watchers
@@ -880,7 +880,7 @@
   ;; accepted.
   (define (begin-progress! s)
     (when (and (client-work-done-progress? (server-client-capabilities s)) (not (server-progress s)))
-      (let ([p (make-progress (format "chez-lsp-indexing-~a" (server-next-outgoing s)) #f 0 0 0)])
+      (let ([p (make-progress (format "czlsp-indexing-~a" (server-next-outgoing s)) #f 0 0 0)])
         (server-progress-set! s p)
         (send-request! s "window/workDoneProgress/create" (list (cons 'token (progress-token p)))
           (lambda (result error)
@@ -1098,7 +1098,7 @@
       (server-lifecycle-set! s 'running)
       (respond! s id
         (list (cons 'capabilities (server-capabilities (server-encoding s) capabilities))
-              (cons 'serverInfo (list (cons 'name "chez-lsp")))))))
+              (cons 'serverInfo (list (cons 'name "czlsp")))))))
 
   (define (code-action! s id params)
     (let* ([uri (document-uri-of params)] [entry (document-entry-for (server-documents s) uri)])
@@ -1387,7 +1387,7 @@
           (when (fx> left 0)
             (sleep (make-time 'time-duration 1000000 0))
             (loop (fx- left 1))))
-        (when fail? (error 'chez-tools/test/run "the test asked for a failure"))
+        (when fail? (error 'czlsp/test/run "the test asked for a failure"))
         (if unencodable? 1/2 'null))))
 
   (define (release-held-tasks! s)
@@ -1398,18 +1398,18 @@
   ;; in ways no client can.
   (define (handle-test-request! s id method params)
     (cond
-      [(string=? method "chez-tools/sync")
+      [(string=? method "czlsp/sync")
        (hashtable-set! (server-pending s) id (make-pending id method #f))
        #t]
-      [(string=? method "chez-tools/test/run")
+      [(string=? method "czlsp/test/run")
        (submit-request! s id method (test-run params))
        #t]
-      [(string=? method "chez-tools/test/hold")
+      [(string=? method "czlsp/test/hold")
        (server-holding?-set! s (eq? #t (json-ref params 'held)))
        (unless (server-holding? s) (release-held-tasks! s))
        (respond! s id 'null)
        #t]
-      [(string=? method "chez-tools/test/index")
+      [(string=? method "czlsp/test/index")
        (let ([view (index-view (server-index s))] [library (json-ref params 'library #f)])
          (respond! s id
            (list (cons 'complete (index-view-complete? view))
@@ -1417,7 +1417,7 @@
                  (cons 'importers (if (string? library) (list->vector (index-view-importers view library)) (vector)))
                  (cons 'workers (scheduler-live-workers (server-scheduler s))))))
        #t]
-      [(string=? method "chez-tools/test/facts")
+      [(string=? method "czlsp/test/facts")
        (let* ([uri (document-uri-of params)] [entry (document-entry-for (server-documents s) uri)]
               [a (and entry (document-entry-good-analysis entry))] [f (and a (analysis-facts a))]
               [path (and entry (document-path (document-entry-document entry)))]
@@ -1465,7 +1465,7 @@
                                   (facts-keyword-binders f)))))))
                'null)))
        #t]
-      [(string=? method "chez-tools/test/documentText")
+      [(string=? method "czlsp/test/documentText")
        (let ([uri (document-uri-of params)]
              [snap (snapshot s)])
          (submit-request! s id method
@@ -1475,7 +1475,7 @@
                    (list (cons 'version (document-version doc)) (cons 'text (text-string (document-text doc))))
                    'null)))))
        #t]
-      [(string=? method "chez-tools/test/writeStandardOutput")
+      [(string=? method "czlsp/test/writeStandardOutput")
        ;; Chez closes the descriptor of a file port it collects, and this
        ;; port's descriptor is 1, so the port is kept.
        (unless (server-stray-output-port s) (server-stray-output-port-set! s (standard-output-port)))
@@ -1652,7 +1652,7 @@
     (let loop ([arguments arguments] [client #f] [level (log-level info)] [test? #f])
       (define (number-argument s)
         (let ([n (string->number s 10)])
-          (unless (and n (exact? n) (integer? n)) (errorf 'chez-lsp "~a is not a process id" s))
+          (unless (and n (exact? n) (integer? n)) (errorf 'czlsp "~a is not a process id" s))
           n))
       (cond
         [(null? arguments) (values client level test?)]
@@ -1667,7 +1667,7 @@
         [(and (string=? (car arguments) "--log-level") (pair? (cdr arguments))
               (memq (string->symbol (cadr arguments)) (enum-set->list (enum-set-universe (log-level-set)))))
          (loop (cddr arguments) client (string->symbol (cadr arguments)) test?)]
-        [else (errorf 'chez-lsp "unknown argument ~a; usage: chez-lsp [--stdio] [--clientProcessId N] [--log-level error|warning|info|debug] [--test]"
+        [else (errorf 'czlsp "unknown argument ~a; usage: czlsp [--stdio] [--clientProcessId N] [--log-level error|warning|info|debug] [--test]"
                 (car arguments))])))
 
   (define (run-language-server arguments)
@@ -1703,7 +1703,7 @@
               (lambda (entry) (overlay-candidates s entry))
               (lambda (path outcome) (summaries-delivered! s path outcome)))
             (if test? 0 analysis-debounce)
-            (if (and test? (let ([v (getenv "CHEZ_TOOLS_TEST_DOCTORED_SHAPES")]) (and v (not (string=? v "")))))
+            (if (and test? (let ([v (getenv "CZ_TEST_DOCTORED_SHAPES")]) (and v (not (string=? v "")))))
                 '("--test-doctored-shapes")
                 '())))
         (console-output-port (console-port log-mailbox))
@@ -1711,7 +1711,7 @@
         (thread-port-maker
           (lambda (name)
             (make-line-output-port name
-              (lambda (line) (mailbox-post! log-mailbox (format "chez-lsp ~a: ~a\n" name line))))))
+              (lambda (line) (mailbox-post! log-mailbox (format "czlsp ~a: ~a\n" name line))))))
         (let ([out ((thread-port-maker) 'state)])
           (parameterize ([current-output-port out] [current-error-port out])
             (start-thread! s 'log (lambda () (write-log s)))
@@ -1727,7 +1727,7 @@
                        (when (eq? (server-lifecycle s) 'running)
                          (send! s (lsp-notification "window/showMessage"
                                     (list (cons 'type 1)
-                                          (cons 'message (format "chez-lsp stopped after an internal error: ~a"
+                                          (cons 'message (format "czlsp stopped after an internal error: ~a"
                                                            (condition->string c)))))))
                        (finish! s 1)])
               (state-loop s))

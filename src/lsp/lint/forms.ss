@@ -128,7 +128,7 @@
 ;; variable fact at the token, no syntax-binding form binding the name,
 ;; outside quoted data, templates and transformers, in a form that
 ;; expanded completely. A patched analysis's keyword facts are not used,
-;; so chez-lint and the server agree.
+;; so czlint and the server agree.
 (define (standard-keyword? ctx tok name)
   (let* ([input (keyword-context-input ctx)] [c (lint-input-cst input)])
     (and (token? tok) (eq? (token-kind tok) 'symbol)

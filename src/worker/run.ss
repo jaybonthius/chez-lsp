@@ -733,11 +733,11 @@
   (bytes-allocated))
 
 (define warning-fixtures
-  '(("(library (chez-tools-self-test arity) (export f) (import (chezscheme)) (define (f x) (car x 1)))"
+  '(("(library (cz-self-test arity) (export f) (import (chezscheme)) (define (f x) (car x 1)))"
      . argument-count)
-    ("(library (chez-tools-self-test format) (export f) (import (chezscheme)) (define (f x) (format \"~a ~a\" x)))"
+    ("(library (cz-self-test format) (export f) (import (chezscheme)) (define (f x) (format \"~a ~a\" x)))"
      . format-string)
-    ("(library (chez-tools-self-test undefined) (export f) (import (chezscheme)) (define (f) (letrec* ([a (b)] [b (lambda () 1)]) a)))"
+    ("(library (cz-self-test undefined) (export f) (import (chezscheme)) (define (f) (letrec* ([a (b)] [b (lambda () 1)]) a)))"
      . undefined-variable)))
 
 ;; A Chez release that rewords a warning in the table is noticed here.
@@ -825,8 +825,8 @@
                 (vector (source-text-hash (cdr f)) (stamp->json (file-stamp path)) 'null))))
           (append adapter-fixture-files canonical-fixture-files))
         (let* ([settings (make-worker-settings dir (list dir) '(".sls") '() #t #f '() '())]
-               [library (fixture-request dir "chez-tools-self-test/one.sls" "library")]
-               [program (fixture-request dir "chez-tools-self-test/main.sps" "program")]
+               [library (fixture-request dir "cz-self-test/one.sls" "library")]
+               [program (fixture-request dir "cz-self-test/main.sps" "program")]
                [library-outcome (fixture-outcome library settings saved-parameters)]
                [program-outcome (if (string? library-outcome) library-outcome (fixture-outcome program settings saved-parameters))])
           (cond
@@ -861,8 +861,8 @@
   (let* ([trees (lambda (name kind)
                   (let ([outcome (fixture-outcome (fixture-request dir name kind) settings saved-parameters)])
                     (if (string? outcome) outcome (map capture-tree (run-outcome-captures outcome)))))]
-         [library (trees "chez-tools-self-test/syntax.sls" "library")]
-         [script (if (string? library) library (trees "chez-tools-self-test/syntax.ss" "script"))]
+         [library (trees "cz-self-test/syntax.sls" "library")]
+         [script (if (string? library) library (trees "cz-self-test/syntax.ss" "script"))]
          [outcome (cond
                     [(string? library) library]
                     [(string? script) script]

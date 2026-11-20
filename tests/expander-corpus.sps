@@ -3,8 +3,8 @@
 
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
-;; CHEZ_TOOLS_EXPANDER_CORPORA, or else CHEZ_TOOLS_LINT_CORPORA, or else
-;; CHEZ_TOOLS_CORPORA, is a colon-separated list of entries
+;; CZ_EXPANDER_CORPORA, or else CZ_LINT_CORPORA, or else
+;; CZ_CORPORA, is a colon-separated list of entries
 ;; DIR[=LIB,...][|GLOB,...][+PRELOAD]: LIB, relative to DIR, are the
 ;; library directories; the GLOBs choose the files, every source file by
 ;; default; PRELOAD, relative to DIR, is loaded before them, as a corpus's
@@ -20,7 +20,7 @@
 (define-record-type corpus (nongenerative) (sealed #t) (fields dir libraries globs preload))
 
 (define corpora
-  (let ([value (or (getenv "CHEZ_TOOLS_EXPANDER_CORPORA") (getenv "CHEZ_TOOLS_LINT_CORPORA") (getenv "CHEZ_TOOLS_CORPORA"))])
+  (let ([value (or (getenv "CZ_EXPANDER_CORPORA") (getenv "CZ_LINT_CORPORA") (getenv "CZ_CORPORA"))])
     (if value
         (map (lambda (entry)
                (let* ([preload (split entry #\+)]
@@ -43,8 +43,8 @@
   (apply printf (string-append "FAIL: " fmt "\n") args))
 
 (define entry
-  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/chez-tools/expander")]
-         [run (run-program (string-append bin "/chez-lsp-build-expander.so")
+  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/cz/expander")]
+         [run (run-program (string-append bin "/czlsp-build-expander.so")
                 (list (string-append root "/lib/ChezScheme") cache) root 120)]
          [key (utf8->string (program-output run))])
     (string-append cache "/" (substring key 0 (fx- (string-length key) 1)))))
@@ -147,7 +147,7 @@
         (let ([target (string-append copy (substring file (string-length dir) (string-length file)))])
           (system (format "mkdir -p '~a' && cp '~a' '~a'" (path-parent target) file target))))
       (source-files dir))
-    (call-with-output-file (string-append copy "/.chez-tools")
+    (call-with-output-file (string-append copy "/.cz")
       (lambda (out)
         (fprintf out "(root)\n")
         (when (corpus-libraries c) (fprintf out "(library-directories~{ ~s~})\n" (corpus-libraries c)))
@@ -170,7 +170,7 @@
         [(null? files) (when w (stop-worker! w events))]
         [(or (not w) (fx>= runs 50))
          (when w (stop-worker! w events))
-         (let* ([events (make-mailbox)] [w (start-worker (string-append bin "/chez-lsp-worker.so") config layout entry events (lambda (line) (void)))])
+         (let* ([events (make-mailbox)] [w (start-worker (string-append bin "/czlsp-worker.so") config layout entry events (lambda (line) (void)))])
            (let ([o (next-outcome w events)])
              (unless (eq? (worker-outcome-kind o) (outcome-kind ready))
                (fail! "a worker did not start: ~a" (worker-outcome-reason o))))

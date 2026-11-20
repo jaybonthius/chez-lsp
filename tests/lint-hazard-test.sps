@@ -1,6 +1,6 @@
 (import (chezscheme) (check) (hazards) (programs) (lsp json))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 
 (define (field json . keys)
   (fold-left (lambda (x key) (and (pair? x) (cond [(assq key x) => cdr] [else #f]))) json keys))

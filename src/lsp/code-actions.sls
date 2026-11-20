@@ -100,7 +100,7 @@
                                    (map (lambda (chosen)
                                           (let ([order (cons chosen (remove chosen (project-layout-library-directories layout)))])
                                             (action
-                                              (format "Use ~a for (~{~a~^ ~}): write library-directories to .chez-tools"
+                                              (format "Use ~a for (~{~a~^ ~}): write library-directories to .cz"
                                                 (relative root chosen) name)
                                               (workspace-edit file 0 0
                                                 (format "(library-directories~{ ~a~})\n"

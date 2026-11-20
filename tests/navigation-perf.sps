@@ -20,8 +20,8 @@
 (define root (current-directory))
 
 (define entry
-  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/chez-tools/expander")]
-         [run (run-program (string-append root "/build/bin/chez-lsp-build-expander.so")
+  (let* ([cache (string-append (getenv "XDG_CACHE_HOME") "/cz/expander")]
+         [run (run-program (string-append root "/build/bin/czlsp-build-expander.so")
                 (list (string-append root "/lib/ChezScheme") cache) root 120)]
          [key (utf8->string (program-output run))])
     (string-append cache "/" (substring key 0 (fx- (string-length key) 1)))))
@@ -69,7 +69,7 @@
       (map car times))))
 
 (let* ([text (large-library)]
-       [p (make-project "navigation-perf" (list (cons ".chez-tools" "(root)\n") (cons "large.sls" text)))]
+       [p (make-project "navigation-perf" (list (cons ".cz" "(root)\n") (cons "large.sls" text)))]
        [c (start-server)])
   (dynamic-wind
     void
@@ -91,12 +91,12 @@
     (lambda () (stop-server! c) (remove-project! p))))
 
 (define (spawn-to-hello expander)
-  (let* ([p (make-project "spawn-perf" (list (cons ".chez-tools" "(root)\n")))]
+  (let* ([p (make-project "spawn-perf" (list (cons ".cz" "(root)\n")))]
          [config (find-project-config (project-file p "x") (project-root p))]
          [layout (compute-project-layout config #f)]
          [events (make-mailbox)]
          [start (current-time 'time-monotonic)]
-         [w (start-worker (string-append root "/build/bin/chez-lsp-worker.so") config layout expander events (lambda (l) (void)))])
+         [w (start-worker (string-append root "/build/bin/czlsp-worker.so") config layout expander events (lambda (l) (void)))])
     (define (next-event)
       (let ([e (mailbox-take! events (deadline-after 30))])
         (when (mailbox-timeout? e) (errorf 'spawn-to-hello "no event within 30 s"))

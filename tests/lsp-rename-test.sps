@@ -98,7 +98,7 @@
           (and (equal? before after) 'unchanged)))))
 
 (define three-files
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls"
               "(library (lib a)
   (export f unless*)
@@ -155,7 +155,7 @@
 
 (test "a local used through an escaped spelling of its name is renamed at every spelling, and capture is refused"
   (with-workspace (c p uri text) "rename-local"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "main.sps" "#!chezscheme\n(import (chezscheme))\n(define x 1)\n(define y 5)\n(define (f) (let ([x 2]) |x|))\n(define (g x) (+ x y))\n(display (list (f) (g 1) x))\n"))
     (let* ([r (response-result (rename-at c uri text "x 2" 0 "z"))] [new (apply-edits text (cdar (field r 'changes)))])
       (check (contains? "(define (f) (let ([z 2]) z))" new))
@@ -165,7 +165,7 @@
 
 (test "refusals: a built-in, a definition a macro made, one macro use binding twice, a new name that is no identifier or holds a lone surrogate, and a template that names the old name"
   (with-workspace (c p uri text) "rename-refusals"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "main.sps"
                 "(import (chezscheme))
 (define-record-type point (fields x))
@@ -192,18 +192,18 @@
 
 (test "refusals: a use through an import alias, an importer whose analysis failed, and a definition outside the workspace"
   (with-workspace (c p uri text) "rename-alias"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
           (cons "other.sps" "(import (chezscheme) (prefix (lib a) a:))\n(display (a:f))\n")
           (cons "main.sps" "(import (chezscheme) (lib a))\n(display (f))\n"))
     (check (contains? "is used through an import alias" (refusal (rename-at c uri text "f))" 0 "f2")))))
   (with-workspace (c p uri text) "rename-broken"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export g) (import (chezscheme)) (define (g) 2))\n")
           (cons "broken.sps" "(import (chezscheme) (lib a))\n(display (g)\n")
           (cons "main.sps" "(import (chezscheme) (lib a))\n(display (g))\n"))
     (check (contains? "has been analysed yet" (refusal (rename-at c uri text "g))" 0 "g2")))))
-  (let* ([p (make-project "rename-outside" (list (cons ".chez-tools" "(root)\n")
+  (let* ([p (make-project "rename-outside" (list (cons ".cz" "(root)\n")
                                                  (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
                                                  (cons "main.sps" "(import (chezscheme) (lib a))\n(display (f))\n")))]
          [c (start-server)])
@@ -217,7 +217,7 @@
 
 (test "renaming an exported name to one an importer that never mentions it also imports is refused by verification"
   (with-workspace (c p uri text) "rename-conflict"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export x) (import (chezscheme)) (define x 1))\n")
           (cons "lib/other.sls" "(library (lib other) (export y) (import (chezscheme)) (define y 2))\n")
           (cons "user.sps" "(import (chezscheme) (lib a) (lib other))\n(display y)\n")
@@ -226,14 +226,14 @@
 
 (test "the analysis of a document must be current"
   (with-workspace (c p uri text) "rename-stale"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "main.sps" "(import (chezscheme))\n(define (f q) q)\n(display (f 1))\n"))
     (let ([edited (string-append "(define-syntax slow (lambda (x) (sleep (make-time 'time-duration 0 3)) #'(void)))\n(slow)\n" text)])
       (change-document! c uri 2 (full-change edited))
       (check (contains? "is not current" (refusal (rename-at c uri edited "q) q" 0 "r")))))))
 
 (define slow-library
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls"
               "(library (lib a) (export f) (import (chezscheme))
   (define-syntax slow (lambda (x) (sleep (make-time 'time-duration 0 2)) #'(void)))
@@ -253,7 +253,7 @@
                                    [(char=? (string-ref stat i) #\space) (loop (+ i 1) (+ i 1) (cons (substring stat start i) acc))]
                                    [else (loop (+ i 1) start acc)]))])
                    (and (>= (length fields) 2) (string->number (cadr fields)))))))
-  (filter (lambda (child) (and (eqv? (parent-of child) pid) (contains? "chez-lsp-worker.so" (read-proc (format "/proc/~a/cmdline" child)))))
+  (filter (lambda (child) (and (eqv? (parent-of child) pid) (contains? "czlsp-worker.so" (read-proc (format "/proc/~a/cmdline" child)))))
           (filter values (map string->number (directory-list "/proc")))))
 
 (test "a rename cancelled during its verification is answered at once and its worker is gone"
@@ -289,13 +289,13 @@
       (open-document! c a 1 (read-file (project-file p "lib/a.sls")))
       (change-document! c a 2 (full-change (string-append (read-file (project-file p "lib/a.sls")) ";; unsaved\n")))
       (sync c)
-      (check-equal? #t (field (response-result (request c "chez-tools/test/index" '())) 'complete))
+      (check-equal? #t (field (response-result (request c "czlsp/test/index" '())) 'complete))
       (let* ([r (response-result (rename-at c uri text "f 1" 0 "add"))])
         (check (vector? (field r 'changes (string->symbol a))))
         (check (vector? (field r 'changes (string->symbol b))))))))
 
 (define (one-program name text)
-  (list (cons ".chez-tools" "(root)\n") (cons name text)))
+  (list (cons ".cz" "(root)\n") (cons name text)))
 
 (test "a local that a macro-built reference reaches is not renamed away from it"
   (with-workspace (c p uri text) "rename-built-read"
@@ -352,7 +352,7 @@
 
 (test "a use in a file that an importer includes is renamed and verified, or the rename is refused"
   (with-workspace (c p uri text) "rename-included-use"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
           (cons "user.sps" "(import (chezscheme) (lib a))\n(include \"user-body.ss\")\n")
           (cons "user-body.ss" "(display (f))\n")
@@ -364,7 +364,7 @@
 
 (test "a use in a file the defining program includes is renamed and verified, or the rename is refused"
   (with-workspace (c p uri text) "rename-included-local"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "body.ss" "(display x)\n")
           (cons "main.sps" "(import (chezscheme))\n(define x 1)\n(include \"body.ss\")\n"))
     (let ([r (rename-at c uri text "x 1" 0 "y")])
@@ -374,7 +374,7 @@
 
 (test "a definition in an included file is renamed only where it is analysed, so the rename is refused"
   (with-workspace (c p uri text) "rename-included-definition"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "body.ss" "(define (helper) 1)\n")
           (cons "main.sps" "(import (chezscheme))\n(include \"body.ss\")\n(display (helper))\n"))
     (let ([r (rename-at c uri text "helper))" 0 "aide")])
@@ -404,7 +404,7 @@
 
 (test "renaming from a name an import gives the definition refuses, naming both and the import"
   (with-workspace (c p uri text) "rename-from-alias"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
           (cons "main.sps" "(import (chezscheme)\n  (rename (lib a) (f g)))\n(display (g))\n"))
     (let ([message (refusal (rename-at c uri text "(g))" 1 "h"))])
@@ -413,10 +413,10 @@
 
 (test "an importer in another project refuses the rename"
   (let* ([p (make-project "rename-projects"
-              (list (cons "lib-project/.chez-tools" "(root)\n")
+              (list (cons "lib-project/.cz" "(root)\n")
                     (cons "lib-project/lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
                     (cons "lib-project/main.sps" "(import (chezscheme) (lib a))\n(display (f))\n")
-                    (cons "app/.chez-tools" "(root)\n(library-directories \"../lib-project\")\n")
+                    (cons "app/.cz" "(root)\n(library-directories \"../lib-project\")\n")
                     (cons "app/main.sps" "(import (chezscheme) (lib a))\n(display (f))\n")))]
          [c (start-server)])
     (initialize! c '() (list (path->uri (project-root p))))
@@ -431,7 +431,7 @@
   (let ([slow-c (lambda (note)
                   (format "(library (lib c) (export k) (import (chezscheme))\n  (define-syntax slow (lambda (x) (sleep (make-time 'time-duration 0 3)) #'2))\n  (define k (slow)))\n;; ~a\n" note))])
     (with-workspace (c p uri text) "rename-replaced"
-      (list (cons ".chez-tools" "(root)\n(worker (memory-limit 1024) (memory-budget 512))\n")
+      (list (cons ".cz" "(root)\n(worker (memory-limit 1024) (memory-budget 512))\n")
             (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
             (cons "lib/c.sls" (slow-c "first"))
             (cons "main.sps" "(import (chezscheme) (lib a) (lib c))\n(display (list (f) k))\n"))
@@ -448,11 +448,11 @@
             [else
              (when (and (not written?) (> (seconds-since start) 1.5))
                (write-project-file! p "lib/c.sls" (slow-c "second")))
-             (loop (max most (field (response-result (request c "chez-tools/test/index" '())) 'workers))
+             (loop (max most (field (response-result (request c "czlsp/test/index" '())) 'workers))
                    (or written? (> (seconds-since start) 1.5)))]))))))
 
 (define (captured-by-a-script config)
-  (list (cons ".chez-tools" config)
+  (list (cons ".cz" config)
         (cons "lib/a.sls" "(library (lib a) (export x) (import (chezscheme)) (define (x) 'a))\n")
         (cons "main.sps" "(import (chezscheme) (lib a))\n(display (x))\n")
         (cons "user.ss" "(import (lib a))\n(include \"frag.ss\")\n(eval '(define (y) 'top-y))\n(display (show))\n")
@@ -477,7 +477,7 @@
       (check (contains? "user.ss" (refusal r))))))
 
 (test "the refusal for an importer with an error names the importer and the error, whether the importer is open or closed"
-  (let ([files (list (cons ".chez-tools" "(root)\n")
+  (let ([files (list (cons ".cz" "(root)\n")
                      (cons "lib/a.sls" "(library (lib a) (export x) (import (chezscheme)) (define (x) 'a))\n")
                      (cons "main.sps" "(import (chezscheme) (lib a))\n(display (x))\n")
                      (cons "user.sps" "(import (chezscheme) (lib a))\n(display (x))\n(display zz)\n"))])
@@ -513,7 +513,7 @@
       (check (refused-or-unchanged p r '("main.sps"))))))
 
 (define (hidden-namesake order)
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls"
               (format "(library (lib a) (export x get-hidden) (import (chezscheme))
   (define-syntax define-hidden (syntax-rules () [(_ g) (begin (define y 'hidden) (define (g) y))]))
@@ -531,7 +531,7 @@
     '(before after)))
 
 (define slow-dependency
-  (list (cons ".chez-tools" "(root)\n")
+  (list (cons ".cz" "(root)\n")
         (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme) (lib c)) (define (f) k))\n")
         (cons "lib/c.sls" "(library (lib c) (export k) (import (chezscheme)) (define k 2))\n")
         (cons "main.sps"
@@ -568,14 +568,14 @@
     (let ([message (refusal (rename-at c uri text "helper) 1" 0 "vector"))])
       (check (contains? "`vector` is imported by" message))
       (check (contains? "breaks" message))
-      (check (contains? "if it is run with `--program`; set its `file-kind` to `script` in `.chez-tools` to allow it" message)))
+      (check (contains? "if it is run with `--program`; set its `file-kind` to `script` in `.cz` to allow it" message)))
     (check (accepted? (rename-at c uri text "helper) 1" 0 "assist")))
     (check (accepted? (rename-at c uri text "n 3" 0 "vector")))
     (check (not (contains? "is imported by" (refusal (rename-at c uri text "helper) 1" 0 "other")))))))
 
 (test "a file whose kind is configured or given by a #! line may rename a definition to a name it imports"
   (with-workspace-at (c p uri text) "rename-configured-imported" "main.ss"
-    (list (cons ".chez-tools" "(root)\n(file-kind \"main.ss\" script)\n") (cons "main.ss" guessed-script))
+    (list (cons ".cz" "(root)\n(file-kind \"main.ss\" script)\n") (cons "main.ss" guessed-script))
     (check (accepted? (rename-at c uri text "helper) 1" 0 "vector"))))
   (with-workspace-at (c p uri text) "rename-script-line-imported" "main.ss"
     (one-program "main.ss" (string-append "#!/usr/bin/scheme --script\n" guessed-script))
@@ -583,7 +583,7 @@
 
 (test "a script that imports a library after its first form is an importer, so a rename edits or refuses it"
   (with-workspace (c p uri text) "rename-script-importer"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "lib/a.sls" "(library (lib a) (export f) (import (chezscheme)) (define (f) 1))\n")
           (cons "user.ss" "(define dummy 0)\n(import (lib a))\n(include \"frag.ss\")\n")
           (cons "frag.ss" "(display (f))\n")
@@ -597,7 +597,7 @@
 
 (test "a rename whose verification includes an open file with unsaved changes is refused until the file is saved"
   (with-workspace (c p uri text) "rename-unsaved-include"
-    (list (cons ".chez-tools" "(root)\n")
+    (list (cons ".cz" "(root)\n")
           (cons "frag.ss" "(define (g) 1)\n")
           (cons "main.sps" "(import (chezscheme))\n(define (f) 1)\n(include \"frag.ss\")\n(display (list (f) (g)))\n"))
     (let ([frag (path->uri (project-file p "frag.ss"))])

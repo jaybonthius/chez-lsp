@@ -424,7 +424,7 @@
 
   (define (spawn! s config layout expander role j)
     (guard (c [(posix-error? c)
-               ((scheduler-show-message! s) (format "chez-lsp cannot start a worker: ~a" (condition->string c)))
+               ((scheduler-show-message! s) (format "czlsp cannot start a worker: ~a" (condition->string c)))
                #f])
       (let ([w (start-worker (scheduler-program s) config layout expander (scheduler-events s)
                  (scheduler-log! s) (scheduler-worker-arguments s))])
@@ -587,7 +587,7 @@
         (hashtable-set! (scheduler-deaths s) project '())
         (hashtable-set! (scheduler-paused-until s) project (deadline-after crash-pause))
         ((scheduler-show-message! s)
-          (format "chez-lsp: workers for ~a failed ~a times within ~a s (last: ~a); not starting more for ~a s"
+          (format "czlsp: workers for ~a failed ~a times within ~a s (last: ~a); not starting more for ~a s"
             project crash-limit crash-window reason crash-pause)))))
 
   (define (run-again! j)

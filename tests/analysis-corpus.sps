@@ -1,7 +1,7 @@
 (import (chezscheme) (programs) (lsp-client) (lsp json) (analysis path) (analysis posix)
         (analysis config) (lsp analysis) (analysis text) (analysis project))
 
-;; CHEZ_TOOLS_LINT_CORPORA is a colon-separated list of entries
+;; CZ_LINT_CORPORA is a colon-separated list of entries
 ;; DIR[=LIB,...][|GLOB,...]: each corpus is copied below build/corpus with
 ;; a configuration that makes the copy a project of its own and names its
 ;; library directories when LIB, relative to DIR, is given; otherwise the
@@ -17,7 +17,7 @@
       [else (loop (fx+ i 1) start parts)])))
 
 (define corpora
-  (let ([value (getenv "CHEZ_TOOLS_LINT_CORPORA")])
+  (let ([value (getenv "CZ_LINT_CORPORA")])
     (if value
         (map (lambda (entry)
                (let* ([selection (split entry #\|)]
@@ -28,7 +28,7 @@
              (filter (lambda (e) (not (string=? e ""))) (split value #\:)))
         '())))
 
-(define linter (string-append (current-directory) "/build/bin/chez-lint.so"))
+(define linter (string-append (current-directory) "/build/bin/czlint.so"))
 (define extensions '("sls" "sps" "ss" "scm"))
 (define failures 0)
 
@@ -59,7 +59,7 @@
         (let ([target (string-append copy (substring file (string-length dir) (string-length file)))])
           (system (format "mkdir -p '~a' && cp '~a' '~a'" (path-parent target) file target))))
       (source-files dir))
-    (call-with-output-file (string-append copy "/.chez-tools")
+    (call-with-output-file (string-append copy "/.cz")
       (lambda (out)
         (fprintf out "(root)\n")
         (when libs (fprintf out "(library-directories~{ ~s~})\n" libs)))
@@ -102,7 +102,7 @@
                         (open-document! c uri 1 (call-with-input-file file get-string-all))
                         (long-sync c)
                         (let ([p (car (last-pair (publications c uri)))]
-                              [facts (response-result (request c "chez-tools/test/facts" (list (cons 'textDocument (list (cons 'uri uri))))))])
+                              [facts (response-result (request c "czlsp/test/facts" (list (cons 'textDocument (list (cons 'uri uri))))))])
                           (when (pair? facts)
                             (vector-for-each
                               (lambda (r)
@@ -126,7 +126,7 @@
 
 ;; Indexing a corpus takes longer than a test client waits by default.
 (define (long-sync c)
-  (let ([id (send-request c "chez-tools/sync" '())])
+  (let ([id (send-request c "czlsp/sync" '())])
     (await-message c (lambda (m) (and (pair? m) (equal? (field m 'id) id) (assq 'result m))) 3600)))
 
 (define (offset->position text offset)
@@ -249,7 +249,7 @@
          [known (assoc key stored)])
     (printf "  lint findings ~a\n" (length lint))
     (cond
-      [(getenv "CHEZ_TOOLS_RECORD_LINT_FINDINGS")
+      [(getenv "CZ_RECORD_LINT_FINDINGS")
        (call-with-output-file findings-file
          (lambda (out) (pretty-print (cons (cons key lint) (filter (lambda (e) (not (equal? (car e) key))) stored)) out))
          'truncate)]
@@ -258,7 +258,7 @@
        (let ([before (if known (cdr known) '())])
          (for-each (lambda (x) (printf "  new  ~s\n" x)) (filter (lambda (x) (not (member x before))) lint))
          (for-each (lambda (x) (printf "  gone ~s\n" x)) (filter (lambda (x) (not (member x lint))) before)))
-       (fail! "the lint findings changed; judge them, then record them with CHEZ_TOOLS_RECORD_LINT_FINDINGS=1")])))
+       (fail! "the lint findings changed; judge them, then record them with CZ_RECORD_LINT_FINDINGS=1")])))
 
 ;; A token can be both a reference and an assignment target, and is
 ;; shown once.
@@ -273,7 +273,7 @@
   (list-sort (lambda (a b) (string<? (format "~s" a) (format "~s" b))) findings))
 
 (when (null? corpora)
-  (printf "analysis corpus: skipped, CHEZ_TOOLS_LINT_CORPORA is not set\n"))
+  (printf "analysis corpus: skipped, CZ_LINT_CORPORA is not set\n"))
 
 (let loop ([corpora corpora] [i 0])
   (unless (null? corpora)
@@ -286,7 +286,7 @@
              [elsewhere (lint-output files "/" "--format" "json" "--jobs" "1")]
              [report (json-read-bytevector (string->utf8 warm))]
              [findings (findings-of report)])
-        (unless (string=? warm elsewhere) (fail! "chez-lint started from two directories differs on ~a" (car entry)))
+        (unless (string=? warm elsewhere) (fail! "czlint started from two directories differs on ~a" (car entry)))
         (let ([by-severity (lambda (s) (apply append (map (lambda (f) (filter (lambda (d) (equal? (cadr d) s)) (cdr f))) findings)))])
           (printf "  errors ~a, warnings ~a, notes ~a, blocked ~a\n"
             (length (by-severity "error")) (length (by-severity "warning")) (length (by-severity "information"))
@@ -301,7 +301,7 @@
             (for-each
               (lambda (f) (fail! "an import in ~a does not resolve: ~s" (car f) (cdr f)))
               (unresolved-imports findings copy))))
-        (call-with-output-file (string-append copy "/.chez-tools")
+        (call-with-output-file (string-append copy "/.cz")
           (lambda (out) (put-string out "(worker (analyses 1))\n"))
           'append)
         (let ([fresh (lint-output files (current-directory) "--format" "json" "--jobs" "1")])
@@ -314,7 +314,7 @@
           (lambda (server)
             (let ([linted (cond [(assoc (car server) findings) => cdr] [else #f])])
               (unless (equal? (sorted linted) (sorted (cdr server)))
-                (fail! "the server's settled diagnostics differ from chez-lint's for ~a:\n  server ~s\n  linter ~s"
+                (fail! "the server's settled diagnostics differ from czlint's for ~a:\n  server ~s\n  linter ~s"
                   (car server) (cdr server) linted))))
           (server-findings copy files)))
       (loop (cdr corpora) (+ i 1)))))

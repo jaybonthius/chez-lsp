@@ -7,7 +7,7 @@
        (dynamic-wind void (lambda () (initialize! c) body ...) (lambda () (stop-server! c))))]))
 
 (define root
-  (let ([dir (format "/tmp/chez-tools-lsp-format-test-~a" (process-id))])
+  (let ([dir (format "/tmp/cz-lsp-format-test-~a" (process-id))])
     (system (format "rm -rf ~a; mkdir -p ~a/styled" dir dir))
     dir))
 
@@ -86,7 +86,7 @@
     (check-equal? (vector) (response-result (format-on-type c plain-uri 3 0 "\n")))))
 
 (test "the project's style is used, and a document that is not open has no edits"
-  (write-file! (string-append root "/styled/.chez-tools") "(root)\n(format (head-alone 1) (indent (my-let 1)))\n")
+  (write-file! (string-append root "/styled/.cz") "(root)\n(format (head-alone 1) (indent (my-let 1)))\n")
   (with-server (c)
     (open-document! c styled-uri 1 "(foo\nx)\n(my-let ()\nx)\n")
     (check-equal? "(foo\n x)\n(my-let ()\n  x)\n"
