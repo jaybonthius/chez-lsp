@@ -1,4 +1,4 @@
-(import (chezscheme) (lsp-client) (analysis path) (analysis threads))
+(import (chezscheme) (lsp-client) (hazards) (analysis path) (analysis threads))
 
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
@@ -29,11 +29,76 @@
        (* 1024 (string->number (list->string (filter char-numeric? (string->list (car lines))))))]
       [else (loop (cdr lines))])))
 
-(define (seconds-since start)
-  (let ([d (time-difference (current-time 'time-monotonic) start)])
-    (+ (time-second d) (/ (time-nanosecond d) 1e9))))
-
 (define failures 0)
+
+(define (gate! name measured bound)
+  (printf "~a: ~,1f ms (bound ~a ms)~a\n" name measured bound (if (<= measured bound) "" " FAIL"))
+  (unless (<= measured bound) (set! failures (+ failures 1))))
+
+(define (milliseconds-since start) (* 1000 (seconds-since start)))
+
+;; The server's own time, its workers' left out: fields 14 and 15 of
+;; /proc/PID/stat, after the parenthesised name, in clock ticks of 10 ms.
+(define (server-cpu-milliseconds pid)
+  (let* ([stat (call-with-input-file (format "/proc/~a/stat" pid) get-string-all)]
+         [after-name (let loop ([i (- (string-length stat) 1)]) (if (char=? (string-ref stat i) #\)) (+ i 2) (loop (- i 1))))]
+         [fields (split (substring stat after-name (string-length stat)) #\space)])
+    (* 10 (+ (string->number (list-ref fields 11)) (string->number (list-ref fields 12))))))
+
+(define (tiny-library name) (format "(library ~a (export) (import (chezscheme)))\n" name))
+
+;; Indexing a file must cost the server time independent of the number of
+;; files already indexed or queued.
+(let* ([files 2000]
+       [p (make-project "index-perf-cpu"
+            (cons (cons ".cz" "(root)\n")
+                  (map (lambda (i) (cons (format "lib/d~a/m~a.sls" (quotient i 20) i) (tiny-library (format "(d~a m~a)" (quotient i 20) i))))
+                       (iota files))))]
+       [c (start-server)])
+  (initialize! c '() (list (path->uri (project-root p))))
+  (let ([id (send-request c "czlsp/sync" '())])
+    (await-message c (lambda (m) (and (pair? m) (equal? (field m 'id) id) (assq 'result m))) 3600))
+  (gate! (format "server time per file indexed, ~a files" files)
+    (/ (server-cpu-milliseconds (client-pid c)) files) 3)
+  (stop-server! c)
+  (remove-project! p))
+
+;; A changed file is read again with its project's layout brought up to
+;; date, not one computed from nothing, which for these 3000 libraries
+;; takes about half a second. The layout reads them and the index does not:
+;; .sch is a library extension and no source extension.
+(let* ([p (make-project "index-perf-change"
+            (cons* (cons ".cz" "(root)\n")
+                   (cons "lib/a.sls" "(library (lib a) (export before) (import (chezscheme)) (define before 1))\n")
+                   (map (lambda (i)
+                          (cons (format "bulk/p~a/m~a.sch" (quotient i 30) i)
+                                (format "(library (p~a m~a)\n  (export f)\n  (import (chezscheme))\n~a  (define (f x) x))\n"
+                                  (quotient i 30) i (apply string-append (make-list 400 "  ;; a line of the body, as a comment\n")))))
+                        (iota 3000))))]
+       [c (start-server)]
+       [uri (path->uri (project-file p "lib/a.sls"))])
+  (initialize! c '((workspace (didChangeWatchedFiles (dynamicRegistration . #t)))) (list (path->uri (project-root p))))
+  (respond-to! c (field (await-message c (lambda (m) (and (pair? m) (equal? (field m 'method) "client/registerCapability")))) 'id)
+    'null)
+  (sync c)
+  (let ([times
+         (map (lambda (i)
+                (let ([name (format "after~a" i)])
+                  (write-project-file! p "lib/a.sls"
+                    (format "(library (lib a) (export ~a) (import (chezscheme)) (define ~a 1))\n" name name))
+                  (let ([start (current-time 'time-monotonic)])
+                    (notify c "workspace/didChangeWatchedFiles"
+                      (list (cons 'changes (vector (list (cons 'uri uri) (cons 'type 2))))))
+                    (let loop ()
+                      (sync c)
+                      (unless (pair? (vector->list (response-result (request c "workspace/symbol" (list (cons 'query name))))))
+                        (loop)))
+                    (milliseconds-since start))))
+              (iota 7))])
+    (gate! "a changed file indexed again, in a project whose layout reads 3000 libraries (median of 7)"
+      (list-ref (list-sort < times) 3) 400))
+  (stop-server! c)
+  (remove-project! p))
 
 (if (null? folders)
     (printf "index perf: skipped, CZ_LINT_CORPORA is not set\n")

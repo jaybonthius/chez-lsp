@@ -67,7 +67,7 @@
             (mutable running-diagnostics) (mutable exit-status) (mutable stray-output-port)
             (mutable scheduler) (mutable workspace-folders) contributions contribution-paths layouts
             (mutable parked) (mutable poll)
-            index (mutable index-directories) outgoing (mutable next-outgoing) (mutable watching?)
+            index (mutable index-projects) outgoing (mutable next-outgoing) (mutable watching?)
             (mutable progress) request-tokens renames drops))
 
   (define-record-type progress
@@ -626,6 +626,12 @@
       (server-poll-set! s 'waiting)
       (add-timer! s poll-interval (lambda () (when (eq? (server-poll s) 'waiting) (poll! s))))))
 
+  ;; A project's layout is kept while one of its documents is open or the
+  ;; index covers it, so a poll or a changed file brings it up to date
+  ;; instead of computing it from nothing.
+  (define (kept-project? s root)
+    (or (open-project? s root) (and (member root (server-index-projects s)) #t)))
+
   (define (open-project? s root)
     (exists (lambda (entry)
               (let ([config (document-config (document-entry-document entry))])
@@ -643,21 +649,29 @@
                               (loop (cdr docs) (cons (document-config (car docs)) acc))]
                              [else (loop (cdr docs) acc)]))]
                 [layouts (vector->list (hashtable-values (server-layouts s)))]
-                [index? (and (pair? roots) (not (server-watching? s)))]
-                [view (index-view (server-index s))]
-                [directories (server-index-directories s)])
+                [watching? (server-watching? s)]
+                [view (index-view (server-index s))])
             (server-poll-set! s 'running)
             (submit-task! s
               (make-task (make-poll-task configs layouts)
                 (lambda (cancelled?)
-                  (list (filter (lambda (config) (not (config-current? config))) configs)
-                        (filter values
-                          (map (lambda (layout)
-                                 (and (config-current? (project-layout-config layout))
-                                      (not (project-layout-current? layout))
-                                      (compute-project-layout (project-layout-config layout) layout)))
-                               layouts))
-                        (and index? (find-index-changes roots view directories))))
+                  (let* ([refreshed (filter values
+                                      (map (lambda (layout)
+                                             (and (config-current? (project-layout-config layout))
+                                                  (not (project-layout-current? layout))
+                                                  (compute-project-layout (project-layout-config layout) layout)))
+                                           layouts))]
+                         [current (append refreshed
+                                          (filter (lambda (layout)
+                                                    (not (exists (lambda (r) (string=? (project-layout-root r) (project-layout-root layout)))
+                                                                 refreshed)))
+                                                  layouts))])
+                    (list (filter (lambda (config) (not (config-current? config))) configs)
+                          refreshed
+                          ;; A client that watches files reports each file,
+                          ;; but not that a .gitignore now leaves one out.
+                          (and (pair? roots) (or (not watching?) (pair? refreshed))
+                               (find-index-changes roots view current)))))
                 (box 'queued)))))))
 
   (define (poll-done! s result c)
@@ -670,16 +684,10 @@
                 (schedule-config! s entry)))
             (document-table-entries (server-documents s)))
           ;; The last document of a project can close while the poll runs.
-          (for-each (lambda (layout) (when (open-project? s (project-layout-root layout)) (layout-computed! s #f layout)))
+          (for-each (lambda (layout) (when (kept-project? s (project-layout-root layout)) (layout-computed! s #f layout)))
             (cadr result))
           (let ([changes (caddr result)])
-            (when changes
-              (server-index-directories-set! s
-                (append (index-changes-directories changes)
-                        (filter (lambda (d) (not (assoc (car d) (index-changes-directories changes))))
-                                (server-index-directories s))))
-              (files-changed! s (append (index-changes-changed changes) (index-changes-created changes))
-                (index-changes-deleted changes))))))
+            (when changes (index-changes-found! s changes)))))
     (server-poll-set! s 'waiting)
     (add-timer! s poll-interval (lambda () (when (eq? (server-poll s) 'waiting) (poll! s)))))
 
@@ -861,7 +869,10 @@
         (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
         (submit-task! s
           (make-task (make-enumeration-task roots)
-            (lambda (cancelled?) (let-values ([(files directories) (enumerate-workspace roots)]) (cons files directories)))
+            (let ([layouts (vector->list (hashtable-values (server-layouts s)))])
+              (lambda (cancelled?)
+                (let-values ([(files used projects) (enumerate-workspace roots layouts)])
+                  (list files used projects))))
             (box 'queued))))))
 
   (define (enumeration-done! s result c)
@@ -869,11 +880,25 @@
     (if c
         (log! s (log-level error) "listing the workspace's files failed: ~a" (condition->string c))
         (begin
-          (server-index-directories-set! s (cdr result))
+          (server-index-projects-set! s (caddr result))
+          (layouts-used! s (cadr result))
           (begin-progress! s)
           (for-each (lambda (f) (index-file! s f)) (car result))
           (index-progressed! s)
           (start-polling! s))))
+
+  (define (layouts-used! s layouts)
+    (for-each
+      (lambda (layout)
+        (unless (eq? layout (hashtable-ref (server-layouts s) (project-layout-root layout) #f))
+          (layout-computed! s #f layout)))
+      layouts))
+
+  (define (index-changes-found! s changes)
+    (server-index-projects-set! s (index-changes-projects changes))
+    (layouts-used! s (filter (lambda (layout) (kept-project? s (project-layout-root layout))) (index-changes-layouts changes)))
+    (files-changed! s (append (index-changes-changed changes) (index-changes-created changes))
+      (index-changes-deleted changes)))
 
   ;; The specification forbids reporting on a token the client has not
   ;; accepted.
@@ -967,38 +992,32 @@
 
   (define (paths-changed! s paths)
     (unless (null? paths)
-      (let ([roots (index-roots s)] [view (index-view (server-index s))])
-        (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
-        (submit-task! s
-          (make-task (make-watched-task paths)
-            (lambda (cancelled?)
-              (let-values ([(files stamps) (enumerate-directories roots (map path-parent paths) #f)])
-                (cons (filter (lambda (f) (member (indexed-file-path f) paths)) files)
-                      (filter (lambda (p) (and (not (file-exists? p)) (index-view-summary view p))) paths))))
-            (box 'queued))))
+      (submit-index-paths! s paths)
       (when (eq? (server-poll s) 'waiting) (poll! s))))
+
+  (define (submit-index-paths! s paths)
+    (let ([roots (index-roots s)] [projects (server-index-projects s)] [view (index-view (server-index s))]
+          [layouts (vector->list (hashtable-values (server-layouts s)))])
+      (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
+      (submit-task! s
+        (make-task (make-watched-task paths)
+          (lambda (cancelled?) (index-paths roots projects view layouts paths))
+          (box 'queued)))))
 
   (define (watched-done! s result c)
     (server-running-diagnostics-set! s (fx- (server-running-diagnostics s) 1))
     (if c
         (log! s (log-level error) "reading changed files failed: ~a" (condition->string c))
         (let* ([view (index-view (server-index s))]
-               [paths (append (map indexed-file-path (car result)) (cdr result))]
+               [paths (append (map indexed-file-path (index-changes-changed result)) (index-changes-deleted result))]
                [readers (filter (lambda (p)
                                   (and (not (member p paths))
                                        (exists (lambda (d) (member (dependency-path d) paths))
                                                (file-summary-dependencies (index-view-summary view p)))))
                                 (index-view-files view))])
-          (files-changed! s (car result) (cdr result))
-          (unless (null? readers)
-            (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
-            (let ([roots (index-roots s)])
-              (submit-task! s
-                (make-task (make-watched-task readers)
-                  (lambda (cancelled?)
-                    (let-values ([(files stamps) (enumerate-directories roots (map path-parent readers) #f)])
-                      (cons (filter (lambda (f) (member (indexed-file-path f) readers)) files) '())))
-                  (box 'queued))))))))
+          (layouts-used! s (filter (lambda (layout) (kept-project? s (project-layout-root layout))) (index-changes-layouts result)))
+          (files-changed! s (index-changes-changed result) (index-changes-deleted result))
+          (unless (null? readers) (submit-index-paths! s readers)))))
 
   (define (did-open! s params)
     (let* ([item (json-ref params 'textDocument)]
@@ -1067,7 +1086,7 @@
                 [config (document-config (document-entry-document entry))])
             (forget-entry! s entry)
             (readers-changed! s entry)
-            (when (and config (not (open-project? s (config-root config))))
+            (when (and config (not (kept-project? s (config-root config))))
               (hashtable-delete! (server-layouts s) (config-root config)))
             (if (and path (pair? (contributions-of s path)))
                 (publish-closed! s path)

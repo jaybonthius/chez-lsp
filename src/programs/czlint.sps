@@ -136,7 +136,7 @@ when no file could be checked.
         (map (lambda (p)
                (let ([p (canonical-path p)])
                  (cond
-                   [(file-directory? p) (config-source-files (config-for options (string-append p "/.")) p)]
+                   [(file-directory? p) (project-source-files (config-for options (string-append p "/.")) p)]
                    [(file-exists? p) (list p)]
                    [else (fail "~a does not exist" p)])))
              (options-paths options))))))

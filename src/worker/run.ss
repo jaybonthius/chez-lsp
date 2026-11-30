@@ -422,6 +422,30 @@
 
 ;; The hooks are made inside the run, after its parameters are restored, so
 ;; they wrap the expander in force and not one captured earlier.
+;; Every environment Chez makes leaves an entry on each of its symbols that
+;; is never freed, and every later lookup of the symbol passes it, so a
+;; fresh environment for each analysis slows each one after it. A program
+;; or a library defines nothing in the interaction environment, so they
+;; share one for the worker's life, as they share its installed libraries.
+;; A script defines its names there and needs a fresh one, so a worker that
+;; has made script-environment-limit of them asks to be recycled: each
+;; costs about a millisecond on every later script analysis, against some
+;; 180 ms to start a worker. Copying walks every symbol the process has
+;; interned unless it is given the symbols to copy, and the analyses intern
+;; every name they read.
+(define scheme-symbols (environment-symbols (scheme-environment)))
+(define shared-environment (copy-environment (scheme-environment) #t scheme-symbols))
+(define script-environment-limit 20)
+(define script-environments 0)
+
+(define (interaction-environment-for kind recycle!)
+  (if (string=? kind "script")
+      (begin
+        (set! script-environments (fx+ script-environments 1))
+        (when (fx>= script-environments script-environment-limit) (recycle!))
+        (copy-environment (scheme-environment) #t scheme-symbols))
+      shared-environment))
+
 (define (compile-units request settings saved-parameters sfd units compiling note-library! note-absent! note-missing!
                        source-object-wrapper recycle! walker)
   (let* ([path (analyze-request-path request)]
@@ -433,7 +457,7 @@
          [directory (current-directory)]
          [completed '()]
          [leftover 0]
-         [environment (copy-environment (scheme-environment) #t)]
+         [environment (interaction-environment-for kind recycle!)]
          [script-environment (and (string=? kind "script") environment)]
          [captures '()]
          [environment-names '()]

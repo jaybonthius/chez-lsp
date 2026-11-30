@@ -1,6 +1,6 @@
 (import (chezscheme) (lsp-client) (hazards) (programs) (lsp worker) (analysis config)
         (analysis threads) (analysis path) (analysis posix)
-        (analysis project))
+        (analysis project) (analysis text) (analysis reader) (analysis document) (lsp analysis))
 
 (define failures 0)
 
@@ -81,6 +81,49 @@
   (gate! (format "compiler diagnostics after didChange, a library with three source dependencies, reused worker, debounce 0 (median of 10; max ~,1f ms)"
            (apply max times))
     (median times) 200))
+
+
+;; Every environment Chez makes leaves an entry on each of its symbols that
+;; outlives it, so each environment a worker makes for an analysis slows
+;; every later one. Programs share one; each script has its own, and the
+;; worker asks to be recycled after twenty.
+(define (warm-worker-growth name text first middle last)
+  (let* ([p (make-project "warm-worker" (list (cons ".cz" "(root)\n") (cons name text)))]
+         [config (find-project-config (project-file p "x") (project-root p))]
+         [events (make-mailbox)]
+         [w (start-worker program config (compute-project-layout config #f) #f events (lambda (line) (void)))])
+    (define (outcome)
+      (let loop ()
+        (let ([e (mailbox-take! events (deadline-after 20))])
+          (when (mailbox-timeout? e) (errorf 'warm-worker-growth "no event within 20 s"))
+          (or (worker-handle-event! e) (loop)))))
+    (define (analysis-time)
+      (let* ([path (project-file p name)] [t (make-text (call-with-input-file path get-string-all))]
+             [c (read-document config path t)] [start (current-time 'time-monotonic)])
+        (worker-analyze! w (analysis-request-payload
+                             (make-analysis-request path t c (file-kind-of config path c '())
+                               (file-kind-guessed? config path c '()) (worker-layout w)))
+          0)
+        (let ([o (outcome)])
+          (unless (eq? (worker-outcome-kind o) (outcome-kind finished))
+            (errorf 'warm-worker-growth "~a: ~a" (worker-outcome-kind o) (worker-outcome-reason o)))
+          (milliseconds-since start))))
+    (dynamic-wind
+      void
+      (lambda ()
+        (let loop () (unless (eq? (worker-outcome-kind (outcome)) (outcome-kind ready)) (loop)))
+        (let ([before (median (map (lambda (i) (analysis-time)) (iota first)))])
+          (for-each (lambda (i) (analysis-time)) (iota middle))
+          (- (median (map (lambda (i) (analysis-time)) (iota last))) before)))
+      (lambda ()
+        (worker-kill! w)
+        (remove-project! p)))))
+
+(gate! "growth of a program's analysis time over a warm worker's hundred analyses (medians of the first ten and the last nine)"
+  (warm-worker-growth "main.sps" "(import (chezscheme))\n(define (f x) (list x (vector x)))\n(display (f 1))\n" 10 80 9) 10)
+
+(gate! "growth of a script's analysis time over the twenty a worker runs before it is recycled (medians of the first five and the last five)"
+  (warm-worker-growth "main.ss" "(define (f x) (list x (vector x)))\n(display (f 1))\n" 5 9 5) 15)
 
 (define (source-lines dir)
   (let walk ([dir dir])

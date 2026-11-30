@@ -293,29 +293,6 @@
       (stop! w events))
     (remove-project! p)))
 
-;; Every environment Chez makes leaves an entry on each of its symbols that
-;; outlives the environment, so a worker that makes fresh environments for
-;; every analysis is six times slower by its fiftieth. The interaction
-;; environment is copied for each analysis, which costs a little more each
-;; time; hence the margin.
-(test "a warm worker's fiftieth analysis of a file takes at most three times as long as its first ones"
-  (let ([p (make-project "worker-warm-speed"
-             (list (cons ".cz" "(root)\n")
-                   (cons "main.sps" "(import (chezscheme))\n(define (f x) (list x (vector x)))\n(display (f 1))\n")))])
-    (let-values ([(w events config hello) (start p)])
-      (define (timed-analysis)
-        (let ([start (real-time)])
-          (analyse w events config p "main.sps")
-          (- (real-time) start)))
-      (define (median xs) (list-ref (list-sort < xs) (quotient (length xs) 2)))
-      (define (median-of-ten) (median (map (lambda (i) (timed-analysis)) (iota 10))))
-      (let ([first (median-of-ten)])
-        (for-each (lambda (i) (timed-analysis)) (iota 30))
-        (let ([later (median-of-ten)])
-          (check (<= later (* 3 (max first 5))))))
-      (stop! w events))
-    (remove-project! p)))
-
 ;; A library that is not found is searched for again in every analysis
 ;; that imports it, and the worker is checked against every place searched
 ;; before each analysis.

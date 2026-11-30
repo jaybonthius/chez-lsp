@@ -18,7 +18,7 @@
     ;; the index, owned by one thread
     make-index index? index-update! index-remove! index-expect! index-view index-includers
     ;; views, shared with any thread
-    index-view? index-view-summary index-view-files index-view-complete?
+    index-view? index-view-summary index-view-files index-view-complete? index-view-expects?
     index-view-references-to index-view-importers)
   (import (chezscheme) (lsp facts) (analysis diagnostic))
 
@@ -137,12 +137,12 @@
   (define (failed-summary path hash kind imports dependencies errors syntactic)
     (make-file-summary path hash kind #f 'failed '() '() '() imports '() dependencies errors syntactic))
 
-  ;; A view copies every summary, so the owner asks the questions it asks
-  ;; once for each file indexed of the index itself; a view for each would
-  ;; make indexing quadratic in the size of the workspace.
+  ;; A view copies every summary, so the owning thread asks the index itself
+  ;; what it needs for each file indexed; a view per file would make
+  ;; indexing quadratic.
   (define-record-type index
     (nongenerative) (sealed #t)
-    (fields summaries expected (immutable includers index-includer-table) (mutable cached-view))
+    (fields summaries expected includer-table (mutable cached-view))
     (protocol
       (lambda (new)
         (lambda ()
@@ -151,7 +151,7 @@
 
   (define-record-type (view make-index-view index-view?)
     (nongenerative) (sealed #t)
-    (fields (immutable summaries index-view-summaries) (immutable pending index-view-pending)))
+    (fields (immutable summaries index-view-summaries) (immutable expected index-view-expected)))
 
   (define (check-index who ix)
     (unless (index? ix) (assertion-violationf who "~s is not an index" ix)))
@@ -195,8 +195,7 @@
   (define (index-view ix)
     (check-index 'index-view ix)
     (or (index-cached-view ix)
-        (let ([v (make-index-view (hashtable-copy (index-summaries ix) #f)
-                   (vector->list (hashtable-keys (index-expected ix))))])
+        (let ([v (make-index-view (hashtable-copy (index-summaries ix) #f) (hashtable-copy (index-expected ix) #f))])
           (index-cached-view-set! ix v)
           v)))
 
@@ -208,7 +207,9 @@
 
   (define (index-view-files v) (vector->list (hashtable-keys (index-view-summaries v))))
 
-  (define (index-view-complete? v) (null? (index-view-pending v)))
+  (define (index-view-complete? v) (fx= (hashtable-size (index-view-expected v)) 0))
+
+  (define (index-view-expects? v path) (hashtable-contains? (index-view-expected v) path))
 
   (define (index-view-references-to v key)
     (filter (lambda (e) (pair? (cdr e)))

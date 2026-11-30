@@ -1,5 +1,10 @@
 (import (chezscheme) (check) (hazards) (lsp-client) (analysis path) (analysis posix))
 
+;; git's global ignore file is found under these, so no user's own file
+;; reaches the servers these tests start.
+(putenv "HOME" (format "/tmp/cz-index-home-~a" (process-id)))
+(putenv "XDG_CONFIG_HOME" (format "/tmp/cz-index-home-~a/.config" (process-id)))
+
 (define (read-file path) (call-with-input-file path get-string-all))
 
 (define layered-project
@@ -146,7 +151,7 @@
     (stop-server! c)
     (remove-project! p)))
 
-(test "indexing leaves out what .gitignore files ignore, and links to directories"
+(test "indexing leaves out what .gitignore files ignore, and walks a directory it reaches again through a link once"
   (let* ([p (make-project "index-ignored"
               (list (cons ".cz" "(root)\n")
                     (cons ".git/HEAD" "ref: refs/heads/main\n")
@@ -165,6 +170,91 @@
     (sync c)
     (check-equal? '("kept.sls" "keep.tmp.sls" "own.sls" "tool.sls")
       (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "an empty .gitignore holds no rules"
+  (let* ([p (make-project "index-empty-gitignore"
+              (list (cons ".cz" "(root)\n") (cons ".git/HEAD" "ref: refs/heads/main\n") (cons ".gitignore" "")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")))]
+         [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? '("own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "the index follows a link that stays inside the project, as the layout does"
+  (let* ([p (make-project "index-links"
+              (list (cons ".cz" "(root)\n")
+                    (cons ".vendored/lib/v.sls" "(library (lib v) (export) (import (chezscheme)))\n")
+                    (cons "main.sps" "(import (chezscheme) (lib v))\n")))]
+         [c (start-server)])
+    (system (format "ln -s '~a' '~a'" (project-file p ".vendored/lib") (project-file p "lib")))
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? '("v.sls" "main.sps") (names (field (index-state c (project-file p "lib/v.sls")) 'files)))
+    (check-equal? '("main.sps") (names (field (index-state c (project-file p "lib/v.sls")) 'importers)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a file a client reports or saves is indexed only when it belongs to the project, and leaves when a .gitignore drops it"
+  (let* ([p (make-project "index-reported"
+              (list (cons ".cz" "(root)\n") (cons ".git/HEAD" "ref: refs/heads/main\n") (cons ".gitignore" "/build/\n")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")
+                    (cons "checkout/.git/HEAD" "ref: refs/heads/main\n")))]
+         [c (start-server)])
+    (initialize! c '((workspace (didChangeWatchedFiles (dynamicRegistration . #t)))) (list (path->uri (project-root p))))
+    (respond-to! c (field (server-request-named c "client/registerCapability") 'id) 'null)
+    (sync c)
+    (write-project-file! p "build/out.sls" "(library (build out) (export) (import (chezscheme)))\n")
+    (write-project-file! p "checkout/other.sls" "(library (other) (export) (import (chezscheme)))\n")
+    (write-project-file! p "lib/new.sls" "(library (lib new) (export) (import (chezscheme)))\n")
+    (notify c "workspace/didChangeWatchedFiles"
+      (list (cons 'changes (list->vector
+                             (map (lambda (name) (list (cons 'uri (path->uri (project-file p name))) (cons 'type 1)))
+                                  '("build/out.sls" "checkout/other.sls" "lib/new.sls"))))))
+    (sync c)
+    (check-equal? '("new.sls" "own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (write-project-file! p ".gitignore" "/build/\nnew.sls\n")
+    (notify c "workspace/didChangeWatchedFiles"
+      (list (cons 'changes (vector (list (cons 'uri (path->uri (project-file p "lib/new.sls"))) (cons 'type 2))))))
+    (sync c)
+    (check-equal? '("own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a poll drops from the index the files a .gitignore comes to ignore"
+  (let* ([p (make-project "index-poll-gitignore"
+              (list (cons ".cz" "(root)\n") (cons ".git/HEAD" "ref: refs/heads/main\n")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")
+                    (cons "lib/later.sls" "(library (lib later) (export) (import (chezscheme)))\n")))]
+         [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? '("later.sls" "own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (write-project-file! p ".gitignore" "later.sls\n")
+    (check (wait-until 20
+             (lambda ()
+               (sync c)
+               (equal? '("own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files))))))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "for a client that watches files, a poll drops from the index the files a .gitignore comes to ignore"
+  (let* ([p (make-project "index-watch-gitignore"
+              (list (cons ".cz" "(root)\n") (cons ".git/HEAD" "ref: refs/heads/main\n")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")
+                    (cons "lib/later.sls" "(library (lib later) (export) (import (chezscheme)))\n")))]
+         [c (start-server)])
+    (initialize! c '((workspace (didChangeWatchedFiles (dynamicRegistration . #t)))) (list (path->uri (project-root p))))
+    (respond-to! c (field (server-request-named c "client/registerCapability") 'id) 'null)
+    (sync c)
+    (write-project-file! p ".gitignore" "later.sls\n")
+    (check (wait-until 20
+             (lambda ()
+               (sync c)
+               (equal? '("own.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files))))))
     (stop-server! c)
     (remove-project! p)))
 
