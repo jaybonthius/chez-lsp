@@ -1,4 +1,5 @@
-(import (chezscheme) (lsp-client) (hazards) (analysis path) (analysis threads))
+(import (chezscheme) (lsp-client) (hazards) (analysis path) (analysis threads) (analysis config) (analysis project)
+        (lsp index) (lsp indexing))
 
 (thread-port-maker (lambda (name) (make-line-output-port name (lambda (line) (void)))))
 
@@ -98,6 +99,27 @@
     (gate! "a changed file indexed again, in a project whose layout reads 3000 libraries (median of 7)"
       (list-ref (list-sort < times) 3) 400))
   (stop-server! c)
+  (remove-project! p))
+
+;; The files that read a saved library are indexed again together, and
+;; each is checked against its project's layout, whose stamps take tens of
+;; milliseconds to check in a large workspace.
+(let* ([p (make-project "index-perf-readers"
+            (cons* (cons ".cz" "(root)\n")
+                   (append
+                     (map (lambda (i) (cons (format "lib/r~a.sls" i) (tiny-library (format "(lib r~a)" i)))) (iota 300))
+                     (map (lambda (i)
+                            (cons (format "bulk/p~a/m~a.sch" (quotient i 30) i) (tiny-library (format "(p~a m~a)" (quotient i 30) i))))
+                          (iota 3000)))))]
+       [root (project-root p)]
+       [layout (compute-project-layout (find-project-config (project-file p "x.ss") root) #f)]
+       [paths (map (lambda (i) (project-file p (format "lib/r~a.sls" i))) (iota 300))]
+       [start (current-time 'time-monotonic)]
+       [changes (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list layout)) paths)])
+  (unless (= 300 (length (index-changes-changed changes)))
+    (errorf 'index-paths "~a of 300 files to index" (length (index-changes-changed changes))))
+  (gate! "300 files that read a saved library, checked for indexing in a project of 3300 files"
+    (milliseconds-since start) 200)
   (remove-project! p))
 
 (if (null? folders)

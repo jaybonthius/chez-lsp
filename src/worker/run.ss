@@ -275,6 +275,7 @@
          [missing-contexts (make-hashtable equal-hash equal?)]
          [recycle? #f]
          [own-library #f]
+         [interaction (interaction-environment-for kind)]
          [walker (and (analyze-request-verify? request)
                       (make-canonical-walker adapter-shapes verification-shapes
                         (canonical-sender (analyze-request-id request))
@@ -352,20 +353,24 @@
             (let ([x (guard (c [#t (record! c i) #f]) (read-form text sfd (car forms)))])
               (loop (cdr forms) (fx+ i 1) (if x (cons (cons i x) acc) acc))))))
     (add-file! sfd path #f #f)
-    (with-overlays request
+    (dynamic-wind
+      void
       (lambda ()
-        (let* ([units (read-units)]
-               [outcome
-                (begin
-                  (set! own-library (and (string=? kind "library") (pair? units) (library-form-library-name (cdar units))))
-                  (compile-units request settings saved-parameters sfd units
-                    (lambda (form thunk) (compiling record! raise-contexts form thunk))
-                    note-library! note-absent! note-missing! source-object-wrapper
-                    (lambda () (set! recycle? #t))
-                    walker))]
-               [phase0-syntax (and walker ((canonical-walk-finish! walker)))])
-          (finish-run request text sfd (reverse file-list) library-stamps library-names absent (reverse conditions)
-            (or recycle? (not (equal? fingerprint (process-fingerprint)))) outcome settings files phase0-syntax))))))
+        (with-overlays request
+          (lambda ()
+            (let* ([units (read-units)]
+                   [outcome
+                    (begin
+                      (set! own-library (and (string=? kind "library") (pair? units) (library-form-library-name (cdar units))))
+                      (compile-units request settings saved-parameters sfd units interaction
+                        (lambda (form thunk) (compiling record! raise-contexts form thunk))
+                        note-library! note-absent! note-missing! source-object-wrapper
+                        (lambda () (set! recycle? #t))
+                        walker))]
+                   [phase0-syntax (and walker ((canonical-walk-finish! walker)))])
+              (finish-run request text sfd (reverse file-list) library-stamps library-names absent (reverse conditions)
+                (or recycle? (not (equal? fingerprint (process-fingerprint)))) outcome settings files phase0-syntax)))))
+      (lambda () (release-interaction-environment! kind interaction)))))
 
 (define (run-source-locator request)
   (let ([texts (make-hashtable string-hash string=?)])
@@ -420,34 +425,42 @@
       (parameterize ([(expand-observer-parameter) (expansion-log-observer log)]) (thunk))
       (thunk)))
 
-;; The hooks are made inside the run, after its parameters are restored, so
-;; they wrap the expander in force and not one captured earlier.
-;; Every environment Chez makes leaves an entry on each of its symbols that
-;; is never freed, and every later lookup of the symbol passes it, so a
-;; fresh environment for each analysis slows each one after it. A program
-;; or a library defines nothing in the interaction environment, so they
-;; share one for the worker's life, as they share its installed libraries.
-;; A script defines its names there and needs a fresh one, so a worker that
-;; has made script-environment-limit of them asks to be recycled: each
-;; costs about a millisecond on every later script analysis, against some
-;; 180 ms to start a worker. Copying walks every symbol the process has
+;; Every environment Chez makes leaves an entry, under the environment's
+;; token, on the property list of each symbol it binds, and nothing public
+;; removes it; every later lookup of the symbol passes it. A program or a
+;; library defines nothing in the interaction environment, so they share
+;; one for the worker's life, as they share its installed libraries. A
+;; script defines its names there, so it has a fresh one, whose entries are
+;; removed by its token once its analysis is over; the canonical walk reads
+;; them by that token too. Copying walks every symbol the process has
 ;; interned unless it is given the symbols to copy, and the analyses intern
 ;; every name they read.
 (define scheme-symbols (environment-symbols (scheme-environment)))
 (define shared-environment (copy-environment (scheme-environment) #t scheme-symbols))
-(define script-environment-limit 20)
-(define script-environments 0)
 
-(define (interaction-environment-for kind recycle!)
+(define (record-field-accessor x type-name field-name)
+  (let* ([rtd (#%$record-type-descriptor x)] [names (vector->list (record-type-field-names rtd))])
+    (unless (and (eq? (record-type-name rtd) type-name) (memq field-name names))
+      (errorf 'record-field-accessor "~s is not a ~a with a field ~a" x type-name field-name))
+    (record-accessor rtd (fx- (length names) (length (memq field-name names))))))
+
+(define environment-top-ribcage (record-field-accessor shared-environment 'env 'top-ribcage))
+(define top-ribcage-key (record-field-accessor (environment-top-ribcage shared-environment) 'top-ribcage 'key))
+
+(define (interaction-environment-for kind)
   (if (string=? kind "script")
-      (begin
-        (set! script-environments (fx+ script-environments 1))
-        (when (fx>= script-environments script-environment-limit) (recycle!))
-        (copy-environment (scheme-environment) #t scheme-symbols))
+      (copy-environment (scheme-environment) #t scheme-symbols)
       shared-environment))
 
-(define (compile-units request settings saved-parameters sfd units compiling note-library! note-absent! note-missing!
-                       source-object-wrapper recycle! walker)
+(define (release-interaction-environment! kind environment)
+  (when (string=? kind "script")
+    (let ([token (top-ribcage-key (environment-top-ribcage environment))])
+      (for-each (lambda (s) (#%$sremprop s token)) (oblist)))))
+
+;; The hooks are made inside the run, after its parameters are restored, so
+;; they wrap the expander in force and not one captured earlier.
+(define (compile-units request settings saved-parameters sfd units environment compiling note-library! note-absent!
+                       note-missing! source-object-wrapper recycle! walker)
   (let* ([path (analyze-request-path request)]
          [kind (analyze-request-kind request)]
          [library? (string=? kind "library")]
@@ -457,7 +470,6 @@
          [directory (current-directory)]
          [completed '()]
          [leftover 0]
-         [environment (interaction-environment-for kind recycle!)]
          [script-environment (and (string=? kind "script") environment)]
          [captures '()]
          [environment-names '()]
@@ -820,9 +832,13 @@
   (let* ([text (analyze-request-text request)]
          [sfd (text-source-file-descriptor (analyze-request-path request) text)]
          [failure #f]
+         ;; The self-tests resolve the fixtures' identifiers after they
+         ;; compile, by their environments' entries, so these are kept; the
+         ;; fixtures are compiled once.
          [outcome (compile-units request settings saved-parameters sfd
                     (map (lambda (form i) (cons i (read-form text sfd form)))
                          (analyze-request-forms request) (iota (length (analyze-request-forms request))))
+                    (interaction-environment-for (analyze-request-kind request))
                     (lambda (form thunk)
                       (guard (c [#t (set! failure (printed-condition c)) #f]) (thunk) #t))
                     (lambda (src name) (void)) (lambda (p) (void)) (lambda (name) (void)) (lambda (previous) previous)

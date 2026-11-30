@@ -1,5 +1,7 @@
 (library (lsp indexing)
   (export
+    ;; the layouts one task works from
+    make-layout-cache cached-layout layout-cache-computed
     ;; the files of the workspace
     enumerate-workspace index-paths indexed-file? indexed-file-path indexed-file-config indexed-file-layout
     ;; what changed on disk since a view was made
@@ -12,8 +14,6 @@
     (nongenerative) (sealed #t)
     (fields path config layout))
 
-  ;; layouts are the layouts the changes were found with, projects the
-  ;; roots of the projects the index covers.
   (define-record-type index-changes
     (nongenerative) (sealed #t)
     (fields changed created deleted layouts projects))
@@ -28,32 +28,43 @@
     (guard (c [(config-error? c) (default-project-config fallback-root c)])
       (find-project-config path fallback-root)))
 
-  ;; known maps a project's root to the layout it last had, which a layout
-  ;; still current is, and from which a changed one is computed again
-  ;; reading only the files that changed. Every layout used is added to it.
-  (define (layout-for config known)
-    (let* ([root (config-root config)] [previous (hashtable-ref known root #f)])
-      (if (and previous (project-layout-current? previous) (config-current? (project-layout-config previous)))
-          previous
-          (let ([layout (compute-project-layout config previous)])
-            (hashtable-set! known root layout)
-            layout))))
+  ;; Checking a layout's stamps costs a stat for each of its files and
+  ;; directories, so a task checks each root's layout once. The owner
+  ;; installs a layout the task computed only if it still holds the one it
+  ;; replaced, since another task may have installed a newer one meanwhile.
+  (define-record-type layout-cache
+    (nongenerative) (sealed #t)
+    (fields table checked (mutable computed))
+    (protocol
+      (lambda (new)
+        (lambda (layouts)
+          (let ([table (make-hashtable string-hash string=?)])
+            (for-each (lambda (layout) (hashtable-set! table (project-layout-root layout) layout)) layouts)
+            (new table (make-hashtable string-hash string=?) '()))))))
 
-  (define (layout-table layouts)
-    (let ([known (make-hashtable string-hash string=?)])
-      (for-each (lambda (layout) (hashtable-set! known (project-layout-root layout) layout)) layouts)
-      known))
+  (define (cached-layout cache config)
+    (unless (layout-cache? cache) (assertion-violationf 'cached-layout "~s is not a layout cache" cache))
+    (let* ([root (config-root config)] [previous (hashtable-ref (layout-cache-table cache) root #f)])
+      (if (and previous
+               (or (hashtable-contains? (layout-cache-checked cache) root)
+                   (and (project-layout-current? previous) (config-current? (project-layout-config previous)))))
+          (begin (hashtable-set! (layout-cache-checked cache) root #t) previous)
+          (let ([layout (compute-project-layout config previous)])
+            (hashtable-set! (layout-cache-table cache) root layout)
+            (hashtable-set! (layout-cache-checked cache) root #t)
+            (layout-cache-computed-set! cache (cons (cons layout previous) (layout-cache-computed cache)))
+            layout))))
 
   ;; The index covers the project of each workspace folder and the projects
   ;; nested in it with a .cz of their own, which are developed in the same
   ;; checkout; a nested repository is another checkout, left out by the
   ;; projects' own rule of which paths belong to them.
-  (define (enumerate-workspace roots layouts)
-    (let ([known (layout-table layouts)] [seen (make-hashtable string-hash string=?)] [files '()])
+  (define (enumerate-workspace roots cache)
+    (let ([seen (make-hashtable string-hash string=?)] [files '()])
       (define (enumerate! root config)
         (unless (hashtable-contains? seen (config-root config))
           (hashtable-set! seen (config-root config) #t)
-          (let* ([layout (layout-for config known)] [config (project-layout-config layout)])
+          (let* ([layout (cached-layout cache config)] [config (project-layout-config layout)])
             (for-each
               (lambda (p) (when (path-relative-to p root) (set! files (cons (make-indexed-file p config layout) files))))
               (project-layout-source-files layout))
@@ -61,32 +72,31 @@
               (lambda (nested) (when (path-relative-to nested root) (enumerate! root (project-config (string-append nested "/.") nested))))
               (project-layout-projects layout)))))
       (for-each (lambda (root) (when (file-directory? root) (enumerate! root (project-config (string-append root "/.") root)))) roots)
-      (values (reverse files)
-              (filter (lambda (layout) (hashtable-contains? seen (project-layout-root layout)))
-                      (vector->list (hashtable-values known)))
-              (vector->list (hashtable-keys seen)))))
+      (make-index-changes '() (reverse files) '() (layout-cache-computed cache) (vector->list (hashtable-keys seen)))))
 
   ;; A path a client reports or saves is checked by the walk's own rule:
   ;; clients report files in ignored directories and nested checkouts too.
-  (define (index-paths roots projects view layouts paths)
-    (let ([known (layout-table layouts)])
-      (let loop ([paths paths] [changed '()] [deleted '()])
-        (if (null? paths)
-            (make-index-changes (reverse changed) '() (reverse deleted) (vector->list (hashtable-values known)) projects)
-            (let* ([p (car paths)]
-                   [root (find (lambda (r) (path-relative-to p r)) roots)]
-                   [config (and root (file-regular? p) (project-config p root))])
-              (cond
-                [(and config (member (config-root config) projects) (source-file? config p) (project-includes? config p))
-                 (let ([layout (layout-for config known)])
-                   (loop (cdr paths) (cons (make-indexed-file p (project-layout-config layout) layout) changed) deleted))]
-                [(index-view-summary view p) (loop (cdr paths) changed (cons p deleted))]
-                [else (loop (cdr paths) changed deleted)]))))))
+  ;; An include summary stays while its file exists, as in a poll.
+  (define (index-paths roots projects view cache paths)
+    (let loop ([paths paths] [changed '()] [deleted '()])
+      (if (null? paths)
+          (make-index-changes (reverse changed) '() (reverse deleted) (layout-cache-computed cache) projects)
+          (let* ([p (car paths)]
+                 [root (find (lambda (r) (path-relative-to p r)) roots)]
+                 [config (and root (file-regular? p) (project-config p root))]
+                 [summary (index-view-summary view p)])
+            (cond
+              [(and config (member (config-root config) projects) (source-file? config p) (project-includes? config p))
+               (let ([layout (cached-layout cache config)])
+                 (loop (cdr paths) (cons (make-indexed-file p (project-layout-config layout) layout) changed) deleted))]
+              [(and summary (eq? (file-summary-kind summary) 'include) (file-exists? p)) (loop (cdr paths) changed deleted)]
+              [summary (loop (cdr paths) changed (cons p deleted))]
+              [else (loop (cdr paths) changed deleted)])))))
 
   ;; An include is summarised by its includer, whatever project it is in,
   ;; so it leaves the index only when it is deleted.
-  (define (find-index-changes roots view layouts)
-    (let-values ([(files used projects) (enumerate-workspace roots layouts)])
+  (define (find-index-changes roots view cache)
+    (let* ([listing (enumerate-workspace roots cache)] [files (index-changes-created listing)])
       (let ([listed (make-hashtable string-hash string=?)] [stamps (make-hashtable string-hash string=?)])
         ;; Most files of a project depend on the same few libraries, so each
         ;; path is looked at once per check.
@@ -109,5 +119,5 @@
                           (not (file-exists? p))
                           (not (hashtable-contains? listed p)))))
                   (index-view-files view))
-          used
-          projects)))))
+          (index-changes-layouts listing)
+          (index-changes-projects listing))))))

@@ -655,23 +655,20 @@
             (submit-task! s
               (make-task (make-poll-task configs layouts)
                 (lambda (cancelled?)
-                  (let* ([refreshed (filter values
-                                      (map (lambda (layout)
-                                             (and (config-current? (project-layout-config layout))
-                                                  (not (project-layout-current? layout))
-                                                  (compute-project-layout (project-layout-config layout) layout)))
-                                           layouts))]
-                         [current (append refreshed
-                                          (filter (lambda (layout)
-                                                    (not (exists (lambda (r) (string=? (project-layout-root r) (project-layout-root layout)))
-                                                                 refreshed)))
-                                                  layouts))])
-                    (list (filter (lambda (config) (not (config-current? config))) configs)
-                          refreshed
-                          ;; A client that watches files reports each file,
-                          ;; but not that a .gitignore now leaves one out.
-                          (and (pair? roots) (or (not watching?) (pair? refreshed))
-                               (find-index-changes roots view current)))))
+                  (let ([cache (make-layout-cache layouts)])
+                    (for-each
+                      (lambda (layout)
+                        (when (config-current? (project-layout-config layout))
+                          (cached-layout cache (project-layout-config layout))))
+                      layouts)
+                    (let ([changes
+                           ;; A client that watches files reports each file,
+                           ;; but not that a .gitignore now leaves one out.
+                           (and (pair? roots) (or (not watching?) (pair? (layout-cache-computed cache)))
+                                (find-index-changes roots view cache))])
+                      (list (filter (lambda (config) (not (config-current? config))) configs)
+                            (layout-cache-computed cache)
+                            changes))))
                 (box 'queued)))))))
 
   (define (poll-done! s result c)
@@ -683,10 +680,9 @@
               (when (memq (document-config (document-entry-document entry)) (car result))
                 (schedule-config! s entry)))
             (document-table-entries (server-documents s)))
-          ;; The last document of a project can close while the poll runs.
-          (for-each (lambda (layout) (when (kept-project? s (project-layout-root layout)) (layout-computed! s #f layout)))
-            (cadr result))
           (let ([changes (caddr result)])
+            (when changes (server-index-projects-set! s (index-changes-projects changes)))
+            (layouts-computed! s (cadr result))
             (when changes (index-changes-found! s changes)))))
     (server-poll-set! s 'waiting)
     (add-timer! s poll-interval (lambda () (when (eq? (server-poll s) 'waiting) (poll! s)))))
@@ -870,9 +866,7 @@
         (submit-task! s
           (make-task (make-enumeration-task roots)
             (let ([layouts (vector->list (hashtable-values (server-layouts s)))])
-              (lambda (cancelled?)
-                (let-values ([(files used projects) (enumerate-workspace roots layouts)])
-                  (list files used projects))))
+              (lambda (cancelled?) (enumerate-workspace roots (make-layout-cache layouts))))
             (box 'queued))))))
 
   (define (enumeration-done! s result c)
@@ -880,23 +874,25 @@
     (if c
         (log! s (log-level error) "listing the workspace's files failed: ~a" (condition->string c))
         (begin
-          (server-index-projects-set! s (caddr result))
-          (layouts-used! s (cadr result))
+          (server-index-projects-set! s (index-changes-projects result))
+          (layouts-computed! s (index-changes-layouts result))
           (begin-progress! s)
-          (for-each (lambda (f) (index-file! s f)) (car result))
+          (for-each (lambda (f) (index-file! s f)) (index-changes-created result))
           (index-progressed! s)
           (start-polling! s))))
 
-  (define (layouts-used! s layouts)
+  ;; Each layout comes with the one it replaced. The last document of a
+  ;; project can close while the task runs, and another task can install a
+  ;; newer layout meanwhile.
+  (define (layouts-computed! s computed)
     (for-each
-      (lambda (layout)
-        (unless (eq? layout (hashtable-ref (server-layouts s) (project-layout-root layout) #f))
-          (layout-computed! s #f layout)))
-      layouts))
+      (lambda (entry)
+        (let ([root (project-layout-root (car entry))])
+          (when (and (kept-project? s root) (eq? (cdr entry) (hashtable-ref (server-layouts s) root #f)))
+            (layout-computed! s #f (car entry)))))
+      computed))
 
   (define (index-changes-found! s changes)
-    (server-index-projects-set! s (index-changes-projects changes))
-    (layouts-used! s (filter (lambda (layout) (kept-project? s (project-layout-root layout))) (index-changes-layouts changes)))
     (files-changed! s (append (index-changes-changed changes) (index-changes-created changes))
       (index-changes-deleted changes)))
 
@@ -1001,7 +997,7 @@
       (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
       (submit-task! s
         (make-task (make-watched-task paths)
-          (lambda (cancelled?) (index-paths roots projects view layouts paths))
+          (lambda (cancelled?) (index-paths roots projects view (make-layout-cache layouts) paths))
           (box 'queued)))))
 
   (define (watched-done! s result c)
@@ -1015,7 +1011,7 @@
                                        (exists (lambda (d) (member (dependency-path d) paths))
                                                (file-summary-dependencies (index-view-summary view p)))))
                                 (index-view-files view))])
-          (layouts-used! s (filter (lambda (layout) (kept-project? s (project-layout-root layout))) (index-changes-layouts result)))
+          (layouts-computed! s (index-changes-layouts result))
           (files-changed! s (index-changes-changed result) (index-changes-deleted result))
           (unless (null? readers) (submit-index-paths! s readers)))))
 

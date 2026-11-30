@@ -84,9 +84,8 @@
 
 
 ;; Every environment Chez makes leaves an entry on each of its symbols that
-;; outlives it, so each environment a worker makes for an analysis slows
-;; every later one. Programs share one; each script has its own, and the
-;; worker asks to be recycled after twenty.
+;; outlives it, so each environment a worker kept would slow every later
+;; analysis.
 (define (warm-worker-growth name text first middle last)
   (let* ([p (make-project "warm-worker" (list (cons ".cz" "(root)\n") (cons name text)))]
          [config (find-project-config (project-file p "x") (project-root p))]
@@ -122,8 +121,8 @@
 (gate! "growth of a program's analysis time over a warm worker's hundred analyses (medians of the first ten and the last nine)"
   (warm-worker-growth "main.sps" "(import (chezscheme))\n(define (f x) (list x (vector x)))\n(display (f 1))\n" 10 80 9) 10)
 
-(gate! "growth of a script's analysis time over the twenty a worker runs before it is recycled (medians of the first five and the last five)"
-  (warm-worker-growth "main.ss" "(define (f x) (list x (vector x)))\n(display (f 1))\n" 5 9 5) 15)
+(gate! "growth of a script's analysis time over a warm worker's hundred analyses (medians of the first ten and the last nine)"
+  (warm-worker-growth "main.ss" "(define (f x) (list x (vector x)))\n(display (f 1))\n" 10 80 9) 10)
 
 (define (source-lines dir)
   (let walk ([dir dir])
