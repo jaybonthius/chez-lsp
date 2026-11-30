@@ -503,8 +503,19 @@
                           (cons (vector-ref f 0) (vector->list (vector-ref f 2)))))
                    (vector->list files)))
             (worker-loaded-files w))))
+      ;; A missing library is searched for again by every analysis that
+      ;; imports it, and each place listed is checked before every
+      ;; analysis, so a place is listed once.
       (when (vector? absent)
-        (worker-absent-files-set! w (append (filter string? (vector->list absent)) (worker-absent-files w))))))
+        (let ([known (make-hashtable string-hash string=?)])
+          (for-each (lambda (p) (hashtable-set! known p #t)) (worker-absent-files w))
+          (worker-absent-files-set! w
+            (fold-left (lambda (acc p)
+                         (if (and (string? p) (not (hashtable-contains? known p)))
+                             (begin (hashtable-set! known p #t) (cons p acc))
+                             acc))
+                       (worker-absent-files w)
+                       (vector->list absent)))))))
 
   (define (recycle-after? w e failure)
     (or (string? failure)

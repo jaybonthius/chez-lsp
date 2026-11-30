@@ -496,10 +496,12 @@
                             [else
                              (for-each
                                (lambda (u)
-                                 (let ([installed? (and library? (library-installed-with-dependents? (cdr u)))])
+                                 (let ([installed? (and library? (library-installed-with-dependents? (cdr u)))]
+                                       [reinstalled? (and library? (member (library-form-library-name (cdr u)) (library-list)) #t)])
                                    (unit-compiled! (car u)
                                      (compiling (car u)
                                        (lambda () (compile-to-port (list (cdr u)) (discarding-port) sfd))))
+                                   (when reinstalled? (forget-import-environments!))
                                    (when library?
                                      (if (or installed? (shadows-another-file? path (cdr u)))
                                          (recycle!)

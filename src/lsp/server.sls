@@ -848,11 +848,10 @@
   (define (index-roots s) (server-workspace-folders s))
 
   (define (index-file! s f)
-    (let ([path (indexed-file-path f)] [view (index-view (server-index s))])
+    (let ([path (indexed-file-path f)])
       (index-expect! (server-index s) path #t)
       (scheduler-index! (server-scheduler s) path (indexed-file-config f) (indexed-file-layout f)
-        (filter (lambda (p) (let ([sm (index-view-summary view p)]) (and sm (member path (file-summary-includes sm)))))
-                (index-view-files view)))
+        (index-includers (server-index s) path))
       (let ([p (server-progress s)])
         (when p (progress-total-set! p (+ (progress-total p) 1))))))
 
@@ -903,7 +902,7 @@
     (let ([p (server-progress s)])
       (when (and p (progress-ready? p))
         (cond
-          [(null? (scheduler-index-pending (server-scheduler s)))
+          [(not (scheduler-indexing? (server-scheduler s)))
            (send-progress! s (progress-token p) (list (cons 'kind "end") (cons 'message (format "~a files" (progress-done p)))))
            (server-progress-set! s #f)]
           [(>= (progress-done p) (+ (progress-reported p) progress-step))
@@ -916,16 +915,13 @@
   ;; analysis as a file of its own is not kept once an includer is known.
   (define (summaries-delivered! s path outcome)
     (let ([ix (server-index s)])
-      (let ([view (index-view ix)])
-        (for-each
-          (lambda (sm)
-            (unless (and (not (eq? (file-summary-kind sm) 'include))
-                         (exists (lambda (p) (let ([other (index-view-summary view p)])
-                                               (and other (not (string=? p (file-summary-path sm)))
-                                                    (member (file-summary-path sm) (file-summary-includes other)))))
-                                 (index-view-files view)))
-              (index-update! ix sm)))
-          outcome))
+      (for-each
+        (lambda (sm)
+          (unless (and (not (eq? (file-summary-kind sm) 'include))
+                       (exists (lambda (p) (not (string=? p (file-summary-path sm))))
+                               (index-includers ix (file-summary-path sm))))
+            (index-update! ix sm)))
+        outcome)
       (index-expect! ix path #f)
       (let ([p (server-progress s)])
         (when p (progress-done-set! p (+ (progress-done p) 1))))

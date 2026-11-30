@@ -1,4 +1,4 @@
-(import (chezscheme) (check) (hazards) (lsp-client) (analysis path))
+(import (chezscheme) (check) (hazards) (lsp-client) (analysis path) (analysis posix))
 
 (define (read-file path) (call-with-input-file path get-string-all))
 
@@ -38,6 +38,21 @@
              (lambda ()
                (sync c)
                (equal? '("c.sls" "e.sls" "main.sps") (names (field (index-state c (project-file p "lib/d.sls")) 'importers))))))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a directory created on disk is walked, and a file created deep in the workspace is indexed, without any event from the client"
+  (let* ([p (make-project "index-poll-directories" (cons (cons "deep/er/still/x.sls" "(library (x) (export) (import (chezscheme)))\n") layered-project))]
+         [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (write-project-file! p "lib/sub/f.sls" "(library (lib sub f) (export) (import (chezscheme)))\n")
+    (write-project-file! p "deep/er/still/y.sls" "(library (y) (export) (import (chezscheme)))\n")
+    (check (wait-until 20
+             (lambda ()
+               (sync c)
+               (let ([files (names (field (index-state c (project-file p "lib/d.sls")) 'files))])
+                 (and (member "f.sls" files) (member "y.sls" files) #t)))))
     (stop-server! c)
     (remove-project! p)))
 
@@ -112,6 +127,75 @@
     (stop-server! c)
     (remove-project! p)))
 
+(test "indexing leaves out the repositories nested in a workspace folder and keeps the project's own submodules"
+  (let* ([p (make-project "index-nested"
+              (list (cons ".cz" "(root)\n")
+                    (cons ".git/HEAD" "ref: refs/heads/main\n")
+                    (cons ".gitmodules" "[submodule \"member\"]\n\tpath = member\n")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")
+                    (cons "member/.git" "gitdir: ../.git/modules/member\n")
+                    (cons "member/kept.sls" "(library (member kept) (export) (import (chezscheme)))\n")
+                    (cons "checkouts/other/.git/HEAD" "ref: refs/heads/main\n")
+                    (cons "checkouts/other/repository.sls" "(library (other repository) (export) (import (chezscheme)))\n")
+                    (cons "inner/.cz" "(root)\n")
+                    (cons "inner/configured.sls" "(library (inner configured) (export) (import (chezscheme)))\n")))]
+         [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? '("configured.sls" "own.sls" "kept.sls") (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "indexing leaves out what .gitignore files ignore, and links to directories"
+  (let* ([p (make-project "index-ignored"
+              (list (cons ".cz" "(root)\n")
+                    (cons ".git/HEAD" "ref: refs/heads/main\n")
+                    (cons ".gitignore" "# built\n/build/\n*.tmp.sls\n!keep.tmp.sls\n")
+                    (cons "build/out.sls" "(library (build out) (export) (import (chezscheme)))\n")
+                    (cons "lib/build/kept.sls" "(library (lib build kept) (export) (import (chezscheme)))\n")
+                    (cons "lib/scratch.tmp.sls" "(library (lib scratch) (export) (import (chezscheme)))\n")
+                    (cons "lib/keep.tmp.sls" "(library (lib keep) (export) (import (chezscheme)))\n")
+                    (cons "lib/own.sls" "(library (lib own) (export) (import (chezscheme)))\n")
+                    (cons "tools/.gitignore" "generated[0-9].sls\n")
+                    (cons "tools/generated1.sls" "(library (tools generated1) (export) (import (chezscheme)))\n")
+                    (cons "tools/tool.sls" "(library (tools tool) (export) (import (chezscheme)))\n")))]
+         [c (start-server)])
+    (system (format "ln -s ~a ~a" (project-root p) (project-file p "lib/loop")))
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? '("kept.sls" "keep.tmp.sls" "own.sls" "tool.sls")
+      (names (field (index-state c (project-file p "lib/own.sls")) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+;; A server that spends time in the number of files already queued for
+;; each file it queues is deaf to every message for minutes before it
+;; indexes a workspace of tens of thousands of files.
+(test "a server that has just listed a workspace of 50000 files still answers at once, and exits when asked"
+  (let* ([p (make-project "index-large" (list (cons ".cz" "(root)\n")))] [c (start-server)])
+    (do ([d 0 (+ d 1)]) ((= d 500))
+      (let ([dir (project-file p (format "d~a" d))])
+        (mkdir dir)
+        (do ([i 0 (+ i 1)]) ((= i 100))
+          (call-with-output-file (format "~a/f~a.sls" dir i)
+            (lambda (out) (format out "(library (d~a f~a) (export) (import (chezscheme)))\n" d i))))))
+    (initialize! c '((window (workDoneProgress . #t))) (list (path->uri (project-root p))))
+    (let ([r (await-message c (lambda (m) (and (pair? m) (equal? (field m 'method) "window/workDoneProgress/create") (field m 'id)))
+               60)])
+      (respond-to! c (field r 'id) 'null))
+    (check (assq 'result (request c "shutdown" 'null)))
+    (notify c "exit" 'null)
+    (check-equal? 0 (exit-status-code (await-exit c 5)))
+    (check (find (lambda (m)
+                   (and (pair? m) (equal? (field m 'method) "$/progress") (equal? (field m 'params 'value 'kind) "begin")
+                        (let ([message (field m 'params 'value 'message)] [total " of 50000 files"])
+                          (and (string? message) (>= (string-length message) (string-length total))
+                               (string=? total (substring message (- (string-length message) (string-length total))
+                                                          (string-length message)))))))
+                 (client-received c)))
+    (stop-server! c)
+    (remove-project! p)))
+
 (define (worker-children pid)
   (define (read-proc file)
     (guard (c [#t ""]) (let ([s (call-with-input-file file get-string-all)]) (if (eof-object? s) "" s))))
@@ -162,5 +246,46 @@
     (check-equal? #t (field (index-state c (project-file (car projects) "lib/a.sls")) 'complete))
     (stop-server! c)
     (for-each remove-project! projects)))
+
+(define (indexing-project name)
+  (make-project name
+    (cons (cons ".cz" "(root)\n")
+          (map (lambda (i) (cons (format "lib/m~a.sls" i)
+                                 (format "(library (lib m~a) (export f~a) (import (chezscheme)) (define (f~a x) (list x ~a)))\n" i i i i)))
+               (iota 400)))))
+
+(define (await-indexing c)
+  (await-message c (lambda (m) (and (pair? m) (equal? (field m 'method) "$/progress")
+                                    (equal? (field m 'params 'value 'kind) "report")))
+    30)
+  (worker-children (client-pid c)))
+
+(define (all-ended? pids)
+  (wait-until 5 (lambda () (for-all (lambda (pid) (not (file-exists? (format "/proc/~a" pid)))) pids))))
+
+(test "a server asked to shut down and exit while it indexes exits at once, leaving no worker"
+  (let* ([p (indexing-project "index-exit")] [c (start-server)])
+    (initialize! c '((window (workDoneProgress . #t))) (list (path->uri (project-root p))))
+    (respond-to! c (field (server-request-named c "window/workDoneProgress/create") 'id) 'null)
+    (let ([workers (await-indexing c)])
+      (check (pair? workers))
+      (check (assq 'result (request c "shutdown" 'null)))
+      (notify c "exit" 'null)
+      (check-equal? 0 (exit-status-code (await-exit c 5)))
+      (check (all-ended? workers)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a server whose input ends while it indexes exits at once, leaving no worker"
+  (let* ([p (indexing-project "index-eof")] [c (start-server)])
+    (initialize! c '((window (workDoneProgress . #t))) (list (path->uri (project-root p))))
+    (respond-to! c (field (server-request-named c "window/workDoneProgress/create") 'id) 'null)
+    (let ([workers (await-indexing c)])
+      (check (pair? workers))
+      (close-client-input! c)
+      (check-equal? 1 (exit-status-code (await-exit c 5)))
+      (check (all-ended? workers)))
+    (stop-server! c)
+    (remove-project! p)))
 
 (test-exit)

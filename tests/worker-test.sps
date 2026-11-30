@@ -293,4 +293,65 @@
       (stop! w events))
     (remove-project! p)))
 
+;; Every environment Chez makes leaves an entry on each of its symbols that
+;; outlives the environment, so a worker that makes fresh environments for
+;; every analysis is six times slower by its fiftieth. The interaction
+;; environment is copied for each analysis, which costs a little more each
+;; time; hence the margin.
+(test "a warm worker's fiftieth analysis of a file takes at most three times as long as its first ones"
+  (let ([p (make-project "worker-warm-speed"
+             (list (cons ".cz" "(root)\n")
+                   (cons "main.sps" "(import (chezscheme))\n(define (f x) (list x (vector x)))\n(display (f 1))\n")))])
+    (let-values ([(w events config hello) (start p)])
+      (define (timed-analysis)
+        (let ([start (real-time)])
+          (analyse w events config p "main.sps")
+          (- (real-time) start)))
+      (define (median xs) (list-ref (list-sort < xs) (quotient (length xs) 2)))
+      (define (median-of-ten) (median (map (lambda (i) (timed-analysis)) (iota 10))))
+      (let ([first (median-of-ten)])
+        (for-each (lambda (i) (timed-analysis)) (iota 30))
+        (let ([later (median-of-ten)])
+          (check (<= later (* 3 (max first 5))))))
+      (stop! w events))
+    (remove-project! p)))
+
+;; A library that is not found is searched for again in every analysis
+;; that imports it, and the worker is checked against every place searched
+;; before each analysis.
+(test "a worker remembers each place a missing library was searched for once, however often it is searched"
+  (let ([p (make-project "worker-absent-once"
+             (list (cons ".cz" "(root)\n")
+                   (cons "lib/present.sls" "(library (lib present) (export) (import (chezscheme)))\n")
+                   (cons "main.sps" "(import (chezscheme) (lib absent))\n(display 1)\n")))])
+    (let-values ([(w events config hello) (start p)])
+      (analyse w events config p "main.sps")
+      (let ([searched (length (worker-absent-files w))])
+        (check (> searched 0))
+        (analyse w events config p "main.sps")
+        (analyse w events config p "main.sps")
+        (check-equal? searched (length (worker-absent-files w))))
+      (stop! w events))
+    (remove-project! p)))
+
+(test "a library compiled again in a warm worker changes the names its importers' analyses offer"
+  (let ([p (make-project "worker-reinstalled-names"
+             (list (cons ".cz" "(root)\n")
+                   (cons "lib/a.sls" "(library (lib a) (export old-name) (import (chezscheme)) (define old-name 1))\n")
+                   (cons "main.sps" "(import (chezscheme) (lib a))\n(display old-name)\n")))])
+    (define (offered w events config)
+      (let-values ([(result analysis) (analyse w events config p "main.sps")])
+        (map environment-name-name
+          (filter (lambda (e) (member (environment-name-name e) '("old-name" "new-name")))
+                  (facts-environment-names (analysis-facts analysis))))))
+    (let-values ([(w events config hello) (start p)])
+      (analyse w events config p "lib/a.sls")
+      (check-equal? '("old-name") (offered w events config))
+      (write-project-file! p "lib/a.sls"
+        "(library (lib a) (export old-name new-name) (import (chezscheme)) (define old-name 1) (define new-name 2))\n")
+      (analyse w events config p "lib/a.sls")
+      (check-equal? '("new-name" "old-name") (list-sort string<? (offered w events config)))
+      (stop! w events))
+    (remove-project! p)))
+
 (test-exit)

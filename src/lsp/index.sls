@@ -16,7 +16,7 @@
     summary-error-message
     dependency? make-dependency dependency-path dependency-hash dependency-stamp
     ;; the index, owned by one thread
-    make-index index? index-update! index-remove! index-expect! index-view
+    make-index index? index-update! index-remove! index-expect! index-view index-includers
     ;; views, shared with any thread
     index-view? index-view-summary index-view-files index-view-complete?
     index-view-references-to index-view-importers)
@@ -137,12 +137,17 @@
   (define (failed-summary path hash kind imports dependencies errors syntactic)
     (make-file-summary path hash kind #f 'failed '() '() '() imports '() dependencies errors syntactic))
 
+  ;; A view copies every summary, so the owner asks the questions it asks
+  ;; once for each file indexed of the index itself; a view for each would
+  ;; make indexing quadratic in the size of the workspace.
   (define-record-type index
     (nongenerative) (sealed #t)
-    (fields summaries expected (mutable cached-view))
+    (fields summaries expected (immutable includers index-includer-table) (mutable cached-view))
     (protocol
       (lambda (new)
-        (lambda () (new (make-hashtable string-hash string=?) (make-hashtable string-hash string=?) #f)))))
+        (lambda ()
+          (new (make-hashtable string-hash string=?) (make-hashtable string-hash string=?)
+               (make-hashtable string-hash string=?) #f)))))
 
   (define-record-type (view make-index-view index-view?)
     (nongenerative) (sealed #t)
@@ -151,15 +156,31 @@
   (define (check-index who ix)
     (unless (index? ix) (assertion-violationf who "~s is not an index" ix)))
 
+  (define (forget-includes! ix path)
+    (let ([old (hashtable-ref (index-summaries ix) path #f)])
+      (when old
+        (for-each
+          (lambda (included)
+            (let ([remaining (remove path (hashtable-ref (index-includer-table ix) included '()))])
+              (if (null? remaining)
+                  (hashtable-delete! (index-includer-table ix) included)
+                  (hashtable-set! (index-includer-table ix) included remaining))))
+          (file-summary-includes old)))))
+
   (define (index-update! ix summary)
     (check-index 'index-update! ix)
     (unless (file-summary? summary) (assertion-violationf 'index-update! "~s is not a file summary" summary))
+    (let ([path (file-summary-path summary)])
+      (forget-includes! ix path)
+      (for-each (lambda (included) (hashtable-update! (index-includer-table ix) included (lambda (l) (cons path l)) '()))
+        (file-summary-includes summary)))
     (hashtable-set! (index-summaries ix) (file-summary-path summary) summary)
     (hashtable-delete! (index-expected ix) (file-summary-path summary))
     (index-cached-view-set! ix #f))
 
   (define (index-remove! ix path)
     (check-index 'index-remove! ix)
+    (forget-includes! ix path)
     (hashtable-delete! (index-summaries ix) path)
     (hashtable-delete! (index-expected ix) path)
     (index-cached-view-set! ix #f))
@@ -178,6 +199,10 @@
                    (vector->list (hashtable-keys (index-expected ix))))])
           (index-cached-view-set! ix v)
           v)))
+
+  (define (index-includers ix path)
+    (check-index 'index-includers ix)
+    (hashtable-ref (index-includer-table ix) path '()))
 
   (define (index-view-summary v path) (hashtable-ref (index-view-summaries v) path #f))
 

@@ -19,6 +19,29 @@
           ,@(map (lambda (n) `(,(probed "syntax" prefix) (,(probed "..." prefix) ,n))) names))
         env))
 
+;; Every environment Chez makes leaves an entry on each of its symbols that
+;; outlives it, and each entry slows every later lookup of the symbol, so
+;; a worker makes the environments of an import set once and keeps them.
+;; The documented libraries are Chez's and never change; a library the
+;; worker compiles again replaces the installed one, which can change what
+;; an import set binds.
+(define documented-environments (make-hashtable equal-hash equal?))
+(define import-set-names (make-hashtable equal-hash equal?))
+(define import-spec-symbols (make-hashtable equal-hash equal?))
+
+(define (forget-import-environments!)
+  (hashtable-clear! import-set-names)
+  (hashtable-clear! import-spec-symbols))
+
+(define (documented-environment lib prefix)
+  (let ([key (cons lib prefix)])
+    (or (hashtable-ref documented-environments key #f)
+        (let ([bound (make-eq-hashtable)])
+          (for-each (lambda (s) (hashtable-set! bound s #t)) (environment-symbols (environment lib)))
+          (let ([entry (cons bound (environment lib (probe-import prefix)))])
+            (hashtable-set! documented-environments key entry)
+            entry)))))
+
 ;; Unbound names compare equal under free-identifier=?, so a name counts as
 ;; a documented binding only when the documented library binds it too.
 (define (environment-names names probe-environment documented-libraries)
@@ -26,9 +49,8 @@
          [own (probe-identifiers (probe-environment prefix) names prefix)]
          [documented
           (map (lambda (lib)
-                 (let ([bound (make-eq-hashtable)])
-                   (for-each (lambda (s) (hashtable-set! bound s #t)) (environment-symbols (environment lib)))
-                   (list lib bound (probe-identifiers (environment lib (probe-import prefix)) names prefix))))
+                 (let ([entry (documented-environment lib prefix)])
+                   (list lib (car entry) (probe-identifiers (cdr entry) names prefix))))
                documented-libraries)])
     (map (lambda (name i)
            (cons (symbol->string name)
@@ -45,11 +67,15 @@
         (lambda (prefix) (eval `(import ,(probe-import prefix)) script-environment) script-environment)
         documented-libraries)
       (let ([specs (import-specs-of kind forms)])
-        (if specs
-            (environment-names (environment-symbols (apply environment specs))
-              (lambda (prefix) (apply environment (append specs (list (probe-import prefix)))))
-              documented-libraries)
-            '()))))
+        (cond
+          [(not specs) '()]
+          [(hashtable-ref import-set-names (cons specs documented-libraries) #f)]
+          [else
+           (let ([names (environment-names (environment-symbols (apply environment specs))
+                          (lambda (prefix) (apply environment (append specs (list (probe-import prefix)))))
+                          documented-libraries)])
+             (hashtable-set! import-set-names (cons specs documented-libraries) names)
+             names)]))))
 
 (define (import-specs-of kind forms)
   (let ([first (and (pair? forms) (strip (car forms)))])
@@ -107,9 +133,11 @@
                     (list name spec
                       (guard (c [#t #f])
                         (and (member name (library-list))
-                             (map symbol->string
-                               (environment-symbols
-                                 (environment (let ([d (strip spec)]) (if (and (pair? d) (eq? (car d) 'for)) (cadr d) d)))))))))))
+                             (let ([set (let ([d (strip spec)]) (if (and (pair? d) (eq? (car d) 'for)) (cadr d) d))])
+                               (or (hashtable-ref import-spec-symbols set #f)
+                                   (let ([symbols (map symbol->string (environment-symbols (environment set)))])
+                                     (hashtable-set! import-spec-symbols set symbols)
+                                     symbols)))))))))
            (or specs '())))))
 
 ;; Every label a binding Chez provides denotes, found by re-exporting each

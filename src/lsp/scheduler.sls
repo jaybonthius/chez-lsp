@@ -5,7 +5,7 @@
     scheduler-document-changed! scheduler-document-closed! scheduler-handle-event!
     scheduler-task-done! scheduler-next-deadline scheduler-run-due! scheduler-stop-all!
     ;; indexing in the background worker
-    scheduler-index! scheduler-index-cancel! scheduler-index-pending
+    scheduler-index! scheduler-index-cancel! scheduler-index-pending scheduler-indexing?
     ;; analyses in a throwaway worker
     scheduler-run-throwaway!
     ;; rename verification in pairs of throwaway workers
@@ -105,7 +105,8 @@
             (mutable scan-due) (mutable scan-running?) scanned
             (mutable expander) (mutable expander-after-failure?) (mutable expander-marker)
             (mutable stock-hello?) (mutable semantic-refusal)
-            (mutable index-queue) (mutable index-job) (mutable throwaways) (mutable throwaway)
+            (mutable index-queue) (mutable index-queue-back) index-queued (mutable index-job)
+            (mutable throwaways) (mutable throwaway)
             (mutable verifications) (mutable verification)))
 
   ;; A repaired copy places closers by a guess, so its macros run on
@@ -126,7 +127,7 @@
       (make-eq-hashtable) '() (make-weak-eq-hashtable) 0 0 (make-hashtable string-hash string=?)
       (make-hashtable string-hash string=?) #f #f #f
       (make-hashtable string-hash string=?)
-      #f #f #f #f #f '() #f '() #f '() #f))
+      #f #f #f #f #f '() '() (make-hashtable string-hash string=?) #f '() #f '() #f))
 
   (define (scheduler-submit! s) (callbacks-submit! (scheduler-callbacks s)))
   (define (scheduler-log! s) (callbacks-log! (scheduler-callbacks s)))
@@ -255,7 +256,7 @@
          (for-all (lambda (p) (hashtable-contains? (scheduler-scanned s) (car p))) (failing-projects s))
          (for-all (lambda (j) (and (not (job-due j)) (memq (job-phase j) '(idle))))
                   (vector->list (hashtable-values (scheduler-jobs s))))
-         (null? (scheduler-index-queue s)) (not (scheduler-index-job s))
+         (not (scheduler-indexing? s))
          (null? (scheduler-throwaways s)) (not (scheduler-throwaway s))
          (null? (scheduler-verifications s)) (not (scheduler-verification s))))
 
@@ -652,14 +653,25 @@
                            (when (worker-outcome-crash? o) (note-death! s w reason))
                            (fail-job! s j doc reason (worker-outcome-crash? o)))))])))))))
 
+  ;; A workspace can list a hundred thousand files at once, so queuing one
+  ;; must not cost time in the number already queued.
   (define (scheduler-index! s path config layout includers)
-    (unless (or (exists (lambda (k) (string=? (index-key-path k) path)) (scheduler-index-queue s))
+    (unless (or (hashtable-contains? (scheduler-index-queued s) path)
                 (let ([j (scheduler-index-job s)]) (and j (string=? (index-key-path (job-key j)) path)
                                                         (memq (job-phase j) '(preparing)))))
-      (scheduler-index-queue-set! s (append (scheduler-index-queue s) (list (make-index-key path config layout includers))))))
+      (hashtable-set! (scheduler-index-queued s) path #t)
+      (scheduler-index-queue-back-set! s (cons (make-index-key path config layout includers) (scheduler-index-queue-back s)))))
+
+  (define (index-queue-empty? s)
+    (and (null? (scheduler-index-queue s)) (null? (scheduler-index-queue-back s))))
+
+  (define (scheduler-indexing? s)
+    (or (not (index-queue-empty? s)) (and (scheduler-index-job s) #t)))
 
   (define (scheduler-index-cancel! s)
     (scheduler-index-queue-set! s '())
+    (scheduler-index-queue-back-set! s '())
+    (hashtable-clear! (scheduler-index-queued s))
     (let ([j (scheduler-index-job s)])
       (when j
         (scheduler-index-job-set! s #f)
@@ -670,12 +682,17 @@
 
   (define (scheduler-index-pending s)
     (append (map index-key-path (scheduler-index-queue s))
+            (map index-key-path (reverse (scheduler-index-queue-back s)))
             (let ([j (scheduler-index-job s)]) (if j (list (index-key-path (job-key j))) '()))))
 
   (define (start-index-job! s)
+    (when (null? (scheduler-index-queue s))
+      (scheduler-index-queue-set! s (reverse (scheduler-index-queue-back s)))
+      (scheduler-index-queue-back-set! s '()))
     (let* ([key (car (scheduler-index-queue s))]
            [j (make-job key #f #f 'preparing #f #f '() '() #f #f)])
       (scheduler-index-queue-set! s (cdr (scheduler-index-queue s)))
+      (hashtable-delete! (scheduler-index-queued s) (index-key-path key))
       (scheduler-index-job-set! s j)
       (submit! s 'prepare-index j #f #f (index-prepare-thunk key))))
 
@@ -1221,5 +1238,5 @@
       (vector->list (hashtable-values (scheduler-jobs s))))
     (let ([j (scheduler-index-job s)])
       (cond
-        [(and (not j) (pair? (scheduler-index-queue s))) (start-index-job! s)]
+        [(and (not j) (not (index-queue-empty? s))) (start-index-job! s)]
         [(and j (eq? (job-phase j) 'waiting)) (dispatch-index-job! s j)]))))
