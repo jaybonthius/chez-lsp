@@ -10,4 +10,4 @@ make SCHEME=/path/to/chez-10.4.1/scheme install PREFIX=~/.local
 czlint --help
 ```
 
-It needs [chez-analysis](https://github.com/jaybonthius/chez-analysis) and [chez-fmt](https://github.com/jaybonthius/chez-fmt) beside it, or at `ANALYSIS_DIR` and `FMT_DIR`. Point an editor's language client at `czlsp`.
+It needs [chez-analysis](https://github.com/jaybonthius/chez-analysis) and [chez-fmt](https://github.com/jaybonthius/chez-fmt) beside it, or at `ANALYSIS_DIR` and `FMT_DIR`; the tests also need [chez-lang](https://github.com/jaybonthius/chez-lang), at `LANG_DIR`. Point an editor's language client at `czlsp`.

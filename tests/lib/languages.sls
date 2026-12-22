@@ -1,0 +1,101 @@
+(library (languages)
+  (export chez-lang-source chez-lang-test-languages language-configuration prefixed-language prefixed-project splicing-language)
+  (import (chezscheme))
+
+  (define (chez-lang-directory)
+    (or (getenv "LANG_DIR") (errorf 'chez-lang-directory "LANG_DIR does not name chez-lang's checkout")))
+
+  (define (chez-lang-source) (string-append (chez-lang-directory) "/src"))
+
+  (define (chez-lang-test-languages) (string-append (chez-lang-directory) "/tests/lib"))
+
+  (define (language-configuration . directories)
+    (cons ".cz" (format "(root)\n(library-directories~{ ~s~})\n" directories)))
+
+  ;; Its body macro exports each definition under the library's own name,
+  ;; as area of (shapes) is shapes:area to the libraries that import it.
+  (define prefixed-language
+    (list
+      (cons "src/prefixed/lang.sls"
+            "(library (prefixed lang)
+  (export language)
+  (import (chezscheme) (lang reader) (lang language))
+  (define language
+    (make-s-exp-language default-readtable (read-mode chez) '((chezscheme) (prefixed)) 'prefixed-body)))
+")
+      (cons "src/prefixed.sls"
+            "(library (prefixed)
+  (export prefixed-body)
+  (import (chezscheme) (lang body))
+  (define-syntax prefixed-body
+    (lambda (x)
+      (define (prefixed library)
+        (lambda (id)
+          (datum->syntax id
+            (string->symbol (format \"~a:~a\" (car (last-pair (syntax->datum library))) (syntax->datum id))))))
+      ;; A program has no name, and exports nothing.
+      (lambda (lookup)
+        (syntax-case x ()
+          [(_ library) #'(begin)]
+          [(k library (b form ...) rest ...)
+           (and (identifier? #'b) (free-identifier=? #'b #'begin))
+           #'(k library form ... rest ...)]
+          [(k library form rest ...)
+           (and (definition-form? #'form lookup) (not (syntax->datum #'library)))
+           #'(begin form (k library rest ...))]
+          [(k library form rest ...)
+           (definition-form? #'form lookup)
+           (with-syntax ([(name ...) (form-defined-names #'form lookup)])
+             (with-syntax ([(external ...) (map (prefixed #'library) #'(name ...))])
+               #'(begin form (export (rename (name external) ...)) (k library rest ...))))]
+          [(k library form rest ...)
+           #'(begin (define ignored form) (k library rest ...))])))))
+")))
+
+  ;; Its body macro makes each procedure's definition with a macro of its
+  ;; own, so the form Chez sees is the library's and only its parts are the
+  ;; file's.
+  (define splicing-language
+    (list
+      (cons "src/splicing/lang.sls"
+            "(library (splicing lang) (export language) (import (chezscheme) (lang reader) (lang language))
+  (define language (make-s-exp-language default-readtable (read-mode chez) '((chezscheme) (splicing)) 'splicing-body)))\n")
+      (cons "src/splicing.sls"
+            "(library (splicing) (export splicing-body) (import (chezscheme))
+  (define-syntax define-procedure (syntax-rules () [(_ (name . formals) e ...) (define name (lambda formals e ...))]))
+  (define-syntax splicing-body
+    (lambda (x)
+      (define (spliced form)
+        (syntax-case form () [(d (n . f) e ...) (eq? (syntax->datum #'d) 'define) #'(define-procedure (n . f) e ...)] [_ form]))
+      (syntax-case x () [(_ name form ...) (with-syntax ([(form ...) (map spliced #'(form ...))]) #'(begin form ...))]))))\n")))
+
+  (define prefixed-project
+    (append
+      (list (language-configuration "src" (chez-lang-source)))
+      prefixed-language
+      (list
+        (cons "src/shapes.sls"
+              "#!prefixed
+(define-record-type point (fields x y))
+
+;; The area of the rectangle from the origin to p.
+(define (area p) (* (point-x p) (point-y p)))
+
+(define-syntax twice (syntax-rules () [(_ e) (begin e e)]))
+
+(define (double n) (* 2 n))
+")
+        (cons "src/drawing/board.sls"
+              "#!prefixed
+(import (shapes))
+
+(define (draw p)
+  (shapes:twice (display (shapes:area p)))
+  (shapes:point-x p))
+")
+        (cons "src/plain.sls"
+              "(library (plain)
+  (export f)
+  (import (chezscheme) (shapes) (drawing board))
+  (define (f) (board:draw (shapes:make-point 1 (shapes:double 2)))))
+")))))

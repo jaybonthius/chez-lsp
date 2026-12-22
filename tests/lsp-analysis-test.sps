@@ -151,6 +151,79 @@
         (check-equal? '("unbound-identifier") (codes (last-publication c main)))))
     (remove-project! p)))
 
+;; The library is found in the second of two library directories, and
+;; worker-pids tell whether an edit was answered by the warm worker.
+(define (check-shadowing name appear! warm?)
+  (let ([p (make-project name
+             (list (cons ".cz" "(root) (library-directories \"first\" \"second\")\n")
+                   (cons "first/other.sls" "(library (other) (export) (import (chezscheme)))\n")
+                   (cons "second/a/s.sls" "(library (a s) (export d) (import (chezscheme)) (define (d x) x))\n")
+                   (cons "main.sps" "(import (chezscheme) (a s))\n(display (d 1))\n")))])
+    (with-server (c)
+      (let ([main (open! c p "main.sps")] [text (read-file (project-file p "main.sps"))])
+        (sync c)
+        (check-equal? (list name '()) (list name (codes (last-publication c main))))
+        (let ([before (worker-pids-in (project-root p))])
+          (appear! p)
+          (change-document! c main 2 (full-change (string-append text " ")))
+          (sync c)
+          (check-equal? (list name (if warm? '() '("unbound-identifier"))) (list name (codes (last-publication c main))))
+          (check-equal? (list name warm?)
+            (list name (and (pair? before) (equal? before (worker-pids-in (project-root p)))))))))
+    (remove-project! p)))
+
+(define shadowing-text "(library (a s) (export e) (import (chezscheme)) (define (e x) x))\n")
+
+(test "a warm worker is replaced when a file appears where it would shadow a library it loaded, and only then"
+  (check-shadowing "shadowing-directory"
+    (lambda (p) (write-project-file! p "first/a/s.sls" shadowing-text)) #f)
+  (check-shadowing "shadowing-other-extension"
+    (lambda (p) (write-project-file! p "second/a/s.chezscheme.sls" shadowing-text)) #f)
+  (check-shadowing "shadowing-link"
+    (lambda (p)
+      (write-project-file! p "elsewhere/s.sls" shadowing-text)
+      (system (format "ln -s '~a' '~a'" (project-file p "elsewhere") (project-file p "first/a")))) #f)
+  (check-shadowing "shadowing-saved-by-rename"
+    (lambda (p)
+      (write-project-file! p "second/a/unrelated.sls" "(library (a unrelated) (export) (import (chezscheme)))\n")
+      (write-project-file! p "first/.other.tmp" "(library (other) (export) (import (chezscheme)) (define x 1))\n")
+      (system (format "mv '~a' '~a'" (project-file p "first/.other.tmp") (project-file p "first/other.sls")))) #t)
+  (check-shadowing "shadowing-dangling-link"
+    (lambda (p) (system (format "mkdir '~a' && ln -s nowhere '~a'" (project-file p "first/a") (project-file p "first/a/s.sls")))) #t))
+
+(test "an error an edited file kept goes once the library it imports is fixed, without another edit"
+  (let* ([library "(library (lib m) (export d1~a) (import (chezscheme)) (define d1 1) (define d2 2))\n"]
+         [text "(library (user) (export f) (import (chezscheme) (lib m)) (define (f) d2))\n"]
+         [p (make-project "kept-error" (list (cons ".cz" "(root)\n") (cons "lib/m.sls" (format library "")) (cons "user.sls" text)))])
+    (with-server (c)
+      (let ([user (open! c p "user.sls")] [m (open! c p "lib/m.sls")])
+        (sync c)
+        (change-document! c user 2 (full-change (string-append text "\n")))
+        (sync c)
+        (check-equal? '("unbound-identifier") (codes (last-publication c user)))
+        (change-document! c m 2 (full-change (format library " d2")))
+        (sync c)
+        (check-equal? '() (codes (last-publication c user)))))
+    (remove-project! p)))
+
+(test "an error in what a macro of a library read before the edit makes is the importer's, not the library's"
+  (let* ([text "(library (user) (export f) (import (chezscheme) (lib m)) (define (f) (good)))\n"]
+         [p (make-project "macro-error"
+              (list (cons ".cz" "(root)\n")
+                    (cons "lib/m.sls"
+                          "(library (lib m) (export good bad) (import (chezscheme))\n  (define-syntax good (syntax-rules () [(_) 1]))\n  (define-syntax bad (syntax-rules () [(_) (if)])))\n")
+                    (cons "user.sls" text)))])
+    (with-server (c)
+      (let ([user (open! c p "user.sls")])
+        (sync c)
+        (check-equal? '() (codes (last-publication c user)))
+        (change-document! c user 2
+          (full-change "(library (user) (export f) (import (chezscheme) (lib m)) (define (f) (bad)))\n"))
+        (sync c)
+        (check-equal? '("syntax-error") (codes (last-publication c user)))
+        (check-equal? '() (publications c (path->uri (project-file p "lib/m.sls"))))))
+    (remove-project! p)))
+
 (test "an importer recovers once a library whose macro hung is fixed on disk, without being edited"
   (let ([p (make-project "recovery"
              (list (cons ".cz" "(root) (worker (timeout 1))\n")

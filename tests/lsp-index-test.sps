@@ -337,6 +337,208 @@
     (stop-server! c)
     (for-each remove-project! projects)))
 
+(define (logging-libraries log)
+  (map (lambda (name+imports)
+         (let ([name (car name+imports)])
+           (cons (format "lib/~a.sls" name)
+                 (format "(library (lib ~a) (export ~a) (import (chezscheme)~{ (lib ~a)~})
+  (define-syntax logged
+    (lambda (x)
+      (call-with-output-file ~s (lambda (out) (write (list (get-process-id) '~a) out)) 'append)
+      #'1))
+  (define ~a (logged)))\n" name name (cdr name+imports) log name name))))
+       '((a b) (b c e) (c d) (d) (e d) (f a))))
+
+(define (log-entries log)
+  (call-with-input-file log
+    (lambda (in)
+      (let loop ([acc '()])
+        (let ([x (read in)])
+          (cond [(eof-object? x) (reverse acc)] [(member x acc) (loop acc)] [else (loop (cons x acc))]))))))
+
+(test "the index takes a library after those it imports, so that one worker reads each once"
+  (let* ([log (format "/tmp/cz-index-order-log-~a" (process-id))]
+         [p (make-project "index-order" (cons (cons ".cz" "(root)\n") (logging-libraries log)))] [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (check-equal? #t (field (index-state c (project-file p "lib/a.sls")) 'complete))
+    (check-equal? '(d c e b a f) (map cadr (log-entries log)))
+    (check-equal? 1 (length (let loop ([l (map car (log-entries log))]) (if (null? l) '() (cons (car l) (loop (remv (car l) l)))))))
+    (stop-server! c)
+    (delete-file log)
+    (remove-project! p)))
+
+(test "an import cycle, an unresolved import and a file that does not read leave no file out of the index"
+  (let* ([p (make-project "index-cycle"
+              (list (cons ".cz" "(root)\n")
+                    (cons "lib/a.sls" "(library (lib a) (export a) (import (chezscheme) (lib b)) (define a 1))\n")
+                    (cons "lib/b.sls" "(library (lib b) (export b) (import (chezscheme) (lib a)) (define b 1))\n")
+                    (cons "lib/c.sls" "(library (lib c) (export c) (import (chezscheme) (no such) (lib a)) (define c 1))\n")
+                    (cons "lib/d.sls" "(library (lib d) (export d) (import (chezscheme) (lib c)) (define d 1)\n")
+                    (cons "lib/e.sls" "(library (lib e) (export e) (import (chezscheme)) (define e 1))\n")
+                    (cons "main.sps" "(import (chezscheme) (lib e))\n(display e)\n")))]
+         [c (start-server)])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (let ([state (index-state c (project-file p "lib/e.sls"))])
+      (check-equal? #t (field state 'complete))
+      (check-equal? '("a.sls" "b.sls" "c.sls" "d.sls" "e.sls" "main.sps") (names (field state 'files)))
+      (check-equal? '("main.sps") (names (field state 'importers))))
+    (stop-server! c)
+    (remove-project! p)))
+
+;; Every library takes a twentieth of a second to expand and imports the
+;; one before it, so the index is under way for several seconds.
+(define (slow-chain name)
+  (make-project name
+    (cons* (cons ".cz" "(root)\n")
+           (cons "main.sps" "(import (chezscheme) (lib m1))\n(display (f1 (car 1 2)))\n")
+           (map (lambda (i)
+                  (cons (format "lib/m~a.sls" i)
+                        (format "(library (lib m~a) (export f~a) (import (chezscheme)~a)
+  (define-syntax slowly (lambda (x) (sleep (make-time 'time-duration 50000000 0)) #'1))
+  (define (f~a x) (slowly)))\n" i i (if (= i 0) "" (format " (lib m~a)" (- i 1))) i)))
+                (iota 60)))))
+
+(define (sync-slowly c)
+  (let ([id (send-request c "czlsp/sync" '())])
+    (await-message c (lambda (m) (and (pair? m) (equal? (field m 'id) id) (assq 'result m))) 120)))
+
+(define (symbols-named c name)
+  (map (lambda (s) (field s 'name)) (vector->list (response-result (request c "workspace/symbol" (list (cons 'query name)))))))
+
+(test "a document opened and a file edited while the index runs are answered before it ends, and read as they then are"
+  (let* ([p (slow-chain "index-ahead")] [c (start-server)] [uri (path->uri (project-file p "main.sps"))])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (check (wait-until 20 (lambda () (positive? (vector-length (field (index-state c #f) 'files))))))
+    (open-document! c uri 1 (read-file (project-file p "main.sps")))
+    (await-message c
+      (lambda (m) (and (equal? (field m 'params 'uri) uri) (positive? (vector-length (field m 'params 'diagnostics))))))
+    (check-equal? #f (field (index-state c #f) 'complete))
+    (write-project-file! p "lib/m0.sls" "(library (lib m0) (export f0 fresh-early) (import (chezscheme)) (define (f0 x) x) (define fresh-early 1))\n")
+    (write-project-file! p "lib/m59.sls" "(library (lib m59) (export fresh-late) (import (chezscheme)) (define fresh-late 1))\n")
+    (check-equal? #f (field (index-state c #f) 'complete))
+    (check (wait-until 60
+             (lambda ()
+               (sync-slowly c)
+               (and (equal? '("fresh-early") (symbols-named c "fresh-early"))
+                    (equal? '("fresh-late") (symbols-named c "fresh-late"))
+                    (null? (symbols-named c "f59"))))))
+    (check-equal? #t (field (index-state c #f) 'complete))
+    (check-equal? 61 (vector-length (field (index-state c #f) 'files)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(define (start-watching-server p)
+  (let ([c (start-server)])
+    (initialize! c '((workspace (didChangeWatchedFiles (dynamicRegistration . #t)))) (list (path->uri (project-root p))))
+    (respond-to! c (field (server-request-named c "client/registerCapability") 'id) 'null)
+    (sync c)
+    c))
+
+(define (change-watched-file! c p name text)
+  (write-project-file! p name text)
+  (notify c "workspace/didChangeWatchedFiles"
+    (list (cons 'changes (vector (list (cons 'uri (path->uri (project-file p name))) (cons 'type 2)))))))
+
+;; A change can be noticed twice, by the client's report and by the check
+;; for changes that the report starts.
+(test "a watched include, or a file of an import cycle, that changes has the files that read it analysed again, and no more after them"
+  (let* ([p (make-project "index-watched-cycle"
+              (list (cons ".cz" "(root)\n")
+                    (cons "m.sls" "(library (m) (export x) (import (chezscheme)) (include \"i.ss\"))\n")
+                    (cons "i.ss" "(define x 1)\n")
+                    (cons "u.sls" "(library (u) (export f) (import (chezscheme) (m)) (define (f) x))\n")
+                    (cons "a.sls" "(library (a) (export a) (import (chezscheme) (b)) (define a 1))\n")
+                    (cons "b.sls" "(library (b) (export b) (import (chezscheme) (a)) (define b 1))\n")))]
+         [c (start-watching-server p)] [m (path->uri (project-file p "m.sls"))])
+    (open-document! c m 1 (read-file (project-file p "m.sls")))
+    (sync c)
+    (let ([before (analyses-sent c)])
+      (change-watched-file! c p "i.ss" "(define x 12)\n")
+      (sync c)
+      (let ([after (analyses-sent c)])
+        ;; m as a document, and m and u for the index.
+        (check (<= 3 (- after before) 6))
+        (check-equal? after (analyses-after-polls c 3))
+        (change-watched-file! c p "b.sls" "(library (b) (export b) (import (chezscheme) (a)) (define b 12))\n")
+        (sync c)
+        (let ([last (analyses-sent c)])
+          (check (<= 2 (- last after) 4))
+          (check-equal? last (analyses-after-polls c 3)))))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a file two others included is not found changed at every poll once one of them no longer includes it"
+  (let* ([p (make-project "index-include-dropped"
+              (list (cons ".cz" "(root)\n")
+                    (cons "a.sls" "(library (a) (export x) (import (chezscheme)) (include \"i.ss\"))\n")
+                    (cons "b.sls" "(library (b) (export x) (import (chezscheme)) (include \"i.ss\"))\n")
+                    (cons "i.ss" "(define x 1)\n")))]
+         [c (start-server)] [a (path->uri (project-file p "a.sls"))])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync c)
+    (open-document! c a 1 (read-file (project-file p "a.sls")))
+    (sync c)
+    (write-project-file! p "b.sls" "(library (b) (export x) (import (chezscheme)) (define x 1))\n")
+    (let ([after (analyses-after-polls c 2)])
+      (check-equal? after (analyses-after-polls c 3))
+      (write-project-file! p "i.ss" "(define x 12)\n")
+      ;; a as a document and for the index.
+      (check-equal? 2 (- (analyses-after-polls c 3) after)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "files waiting to be indexed are not found changed again at every poll"
+  (let* ([slow "(define-syntax slowly (lambda (x) (sleep (make-time 'time-duration 50000000 0)) #'1))"]
+         [p (make-project "index-pending-polls"
+              (cons* (cons ".cz" "(root)\n")
+                     (cons "lib/base.sls" "(library (lib base) (export x) (import (chezscheme)) (define x 1))\n")
+                     (cons "main.sps" "(import (chezscheme) (lib base))\n(display x)\n")
+                     (map (lambda (i)
+                            (cons (format "lib/m~a.sls" i)
+                                  (format "(library (lib m~a) (export f) (import (chezscheme) (lib base)) ~a (define (f) (list x (slowly))))\n" i slow)))
+                          (iota 40))))]
+         [c (start-server)] [uri (path->uri (project-file p "main.sps"))])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (sync-slowly c)
+    (open-document! c uri 1 (read-file (project-file p "main.sps")))
+    (sync-slowly c)
+    (let ([before (analyses-sent c)])
+      (write-project-file! p "lib/base.sls" "(library (lib base) (export x) (import (chezscheme)) (define x 12))\n")
+      (check (wait-until 20 (lambda () (> (analyses-sent c) (+ before 2)))))
+      (let loop ([polls 0])
+        (when (and (< polls 200) (not (eq? #t (field (index-state c #f) 'complete))))
+          (notify c "workspace/didChangeWatchedFiles"
+            (list (cons 'changes (vector (list (cons 'uri "file:///nonexistent/polled.ss") (cons 'type 2))))))
+          (sleep (make-time 'time-duration 50000000 0))
+          (loop (+ polls 1))))
+      (sync-slowly c)
+      ;; Each of the 42 files for the index, and main as a document.
+      (check-equal? 43 (- (analyses-sent c) before))
+      (check-equal? 43 (- (analyses-after-polls c 2) before)))
+    (stop-server! c)
+    (remove-project! p)))
+
+(test "a library changed again while its importers wait to be indexed reaches an open importer"
+  (let* ([p (slow-chain "index-pending-change")] [c (start-server)] [uri (path->uri (project-file p "main.sps"))]
+         [library (lambda (exports) (format "(library (lib m1) (export ~a) (import (chezscheme) (lib m0)) (define (f1 x) x) (define (g) 1))\n" exports))]
+         [codes (lambda ()
+                  (map (lambda (d) (field d 'code)) (vector->list (field (car (last-pair (publications c uri))) 'diagnostics))))])
+    (initialize! c '() (list (path->uri (project-root p))))
+    (open-document! c uri 1 "(import (chezscheme) (lib m1))\n(display (f1 1))\n")
+    (sync-slowly c)
+    (check-equal? '() (codes))
+    (for-each (lambda (i) (write-project-file! p (format "lib/m~a.sls" i)
+                            (string-append (read-file (project-file p (format "lib/m~a.sls" i))) "\n")))
+      (map (lambda (i) (+ i 2)) (iota 58)))
+    (write-project-file! p "lib/m1.sls" (library "f1 g"))
+    (check (wait-until 20 (lambda () (not (eq? #t (field (index-state c #f) 'complete))))))
+    (write-project-file! p "lib/m1.sls" (library "g"))
+    (check (wait-until 60 (lambda () (sync-slowly c) (equal? '("unbound-identifier") (codes)))))
+    (stop-server! c)
+    (remove-project! p)))
+
 (define (indexing-project name)
   (make-project name
     (cons (cons ".cz" "(root)\n")

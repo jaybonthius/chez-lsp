@@ -13,7 +13,7 @@
     worker-outcome? worker-outcome-kind worker-outcome-result worker-outcome-reason worker-outcome-crash?
     outcome-kind outcome-kind-set)
   (import (chezscheme) (analysis posix) (lsp framing) (lsp json)
-          (analysis threads) (analysis config) (analysis project) (lsp docs))
+          (analysis threads) (analysis config) (analysis project) (lsp docs) (lsp absent-paths))
 
   (define-enumeration event-kind (expander hello output canonical result closed exited protocol-error)
     event-kind-set)
@@ -55,7 +55,7 @@
     (nongenerative) (sealed #t)
     (fields id pid config layout expander configuration log writer-mailbox channel error-budget
             (mutable state) (mutable deadline) (mutable duty) (mutable request-id) (mutable file-changes)
-            (mutable timeout) (mutable runs) (mutable heap-bytes) (mutable loaded-files) (mutable absent-files)
+            (mutable timeout) (mutable runs) (mutable heap-bytes) (mutable loaded-files) absent-files
             (mutable exit-status) (mutable reaped?) (mutable closed?) (mutable expander-outcome) (mutable killed?)
             directory))
 
@@ -243,7 +243,7 @@
                   (set! next-worker-id (+ next-worker-id 1))
                   (make-worker next-worker-id pid config layout expander (configure-message config layout) log
                     (make-mailbox) ch (box error-bytes-per-analysis)
-                    'starting (deadline-after (if expander expander-timeout hello-timeout)) 'waiting 0 0 #f 0 0 '() '() #f #f #f #f #f
+                    'starting (deadline-after (if expander expander-timeout hello-timeout)) 'waiting 0 0 #f 0 0 '() (make-absent-paths) #f #f #f #f #f
                     directory))])
         (define (post! kind payload) (mailbox-post! events (make-worker-event w kind payload)))
         (define (protocol-error! c) (post! (event-kind protocol-error) (condition-text c)))
@@ -503,19 +503,8 @@
                           (cons (vector-ref f 0) (vector->list (vector-ref f 2)))))
                    (vector->list files)))
             (worker-loaded-files w))))
-      ;; A missing library is searched for again by every analysis that
-      ;; imports it, and each place listed is checked before every
-      ;; analysis, so a place is listed once.
       (when (vector? absent)
-        (let ([known (make-hashtable string-hash string=?)])
-          (for-each (lambda (p) (hashtable-set! known p #t)) (worker-absent-files w))
-          (worker-absent-files-set! w
-            (fold-left (lambda (acc p)
-                         (if (and (string? p) (not (hashtable-contains? known p)))
-                             (begin (hashtable-set! known p #t) (cons p acc))
-                             acc))
-                       (worker-absent-files w)
-                       (vector->list absent)))))))
+        (absent-paths-add! (worker-absent-files w) (filter string? (vector->list absent))))))
 
   (define (recycle-after? w e failure)
     (or (string? failure)
@@ -548,9 +537,12 @@
       (case (worker-event-kind e)
         [(expander) (expander-reported! w e)]
         [(hello)
-         (let ([failure (worker-event-field e 'failure #f)] [table (worker-event-field e 'warningTable #f)])
+         (let ([failure (worker-event-field e 'failure #f)] [table (worker-event-field e 'warningTable #f)]
+               [loading (worker-event-field e 'libraryLoading #f)])
            (unless (equal? table "ok")
              (log (format "worker ~a: the warning table's self-test failed: ~s" (worker-pid w) table)))
+           (unless (equal? loading "ok")
+             (log (format "worker ~a: the self-test of loading libraries failed: ~s" (worker-pid w) loading)))
            (cond
              [(string? failure)
               (log (format "worker ~a: ~a" (worker-pid w) failure))

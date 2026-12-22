@@ -71,7 +71,8 @@
           [(not specs) '()]
           [(hashtable-ref import-set-names (cons specs documented-libraries) #f)]
           [else
-           (let ([names (environment-names (environment-symbols (apply environment specs))
+           ;; The form built for a language's file imports names no text can hold.
+           (let ([names (environment-names (remp gensym? (environment-symbols (apply environment specs)))
                           (lambda (prefix) (apply environment (append specs (list (probe-import prefix)))))
                           documented-libraries)])
              (hashtable-set! import-set-names (cons specs documented-libraries) names)

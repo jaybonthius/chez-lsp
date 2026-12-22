@@ -23,12 +23,16 @@ that defines (a b) puts ROOT on the list. A library that two such roots
 supply is reported at each import of it rather than resolved by order.
 
 Analysing a file expands and compiles it, which runs its macros and every
-eval-when form, as compiling it with Chez would; each analysis runs in a
-worker process with a memory limit and a timeout. The workers of one
-czlint process share a memory budget, half of the machine's or the
-cgroup's memory by default; several czlint processes or language servers
-do not share it, and when the machine runs out the kernel ends workers
-before czlint.
+eval-when form, as compiling it with Chez would, and the language its first
+line names, as #!NAME; each analysis runs in a worker process with a memory
+limit and a timeout. The workers of one czlint process share a memory
+budget, half of the machine's or the cgroup's memory by default; several
+czlint processes or language servers do not share it, and when the machine
+runs out the kernel ends workers before czlint.
+
+A file whose first line names a language is read by that language, with the
+chez-lang found on the library directories, and is the library its path
+below a library directory names.
 
 Exit status: 0 when no finding is at or above --fail-level (warning by
 default), 1 when one is, 2 on a usage, configuration or internal error, or
@@ -369,7 +373,7 @@ when no file could be checked.
                        (let ([config (config-for options (car paths))])
                          (loop (cdr paths) (cons (make-job (car paths) config (layout-of config)) acc)))))])
       (when (pair? jobs)
-        (run-analyses! jobs (options-jobs options) log)
+        (run-analyses! (after-imports jobs job-path job-layout) (options-jobs options) log)
         (run-drop-tests! jobs (options-jobs options) log))
       (let* ([included (make-hashtable string-hash string=?)]
              [includes-of (lambda (path) (hashtable-ref included path '()))])

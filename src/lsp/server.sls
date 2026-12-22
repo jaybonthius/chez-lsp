@@ -67,8 +67,8 @@
             (mutable running-diagnostics) (mutable exit-status) (mutable stray-output-port)
             (mutable scheduler) (mutable workspace-folders) contributions contribution-paths layouts
             (mutable parked) (mutable poll)
-            index (mutable index-projects) outgoing (mutable next-outgoing) (mutable watching?)
-            (mutable progress) request-tokens renames drops))
+            index (mutable index-projects) (mutable index-stamps) outgoing (mutable next-outgoing) (mutable watching?)
+            (mutable progress) request-tokens renames drops repeats))
 
   (define-record-type progress
     (nongenerative) (sealed #t)
@@ -650,7 +650,8 @@
                              [else (loop (cdr docs) acc)]))]
                 [layouts (vector->list (hashtable-values (server-layouts s)))]
                 [watching? (server-watching? s)]
-                [view (index-view (server-index s))])
+                [view (index-view (server-index s))]
+                [seen (server-index-stamps s)])
             (server-poll-set! s 'running)
             (submit-task! s
               (make-task (make-poll-task configs layouts)
@@ -665,7 +666,7 @@
                            ;; A client that watches files reports each file,
                            ;; but not that a .gitignore now leaves one out.
                            (and (pair? roots) (or (not watching?) (pair? (layout-cache-computed cache)))
-                                (find-index-changes roots view cache))])
+                                (find-index-changes roots view cache seen))])
                       (list (filter (lambda (config) (not (config-current? config))) configs)
                             (layout-cache-computed cache)
                             changes))))
@@ -681,7 +682,9 @@
                 (schedule-config! s entry)))
             (document-table-entries (server-documents s)))
           (let ([changes (caddr result)])
-            (when changes (server-index-projects-set! s (index-changes-projects changes)))
+            (when changes
+              (server-index-projects-set! s (index-changes-projects changes))
+              (server-index-stamps-set! s (index-changes-stamps changes)))
             (layouts-computed! s (cadr result))
             (when changes (index-changes-found! s changes)))))
     (server-poll-set! s 'waiting)
@@ -725,6 +728,35 @@
           (configured! s entry (configured-config result) (configured-error result) (configured-analysable? result)
             (configured-layout result)))))
 
+  ;; An analysis is given the open documents its file is known to depend on,
+  ;; and only the analysis itself finds what a language or a library not yet
+  ;; indexed brings in, so it is repeated with the open texts it lacked. A
+  ;; text given can still go unread, as Chez reads an include from disk; so
+  ;; each text is asked for once in each version of the file, whatever the
+  ;; repeated analysis then reads.
+  (define (repeat-with-open-texts! s entry doc analysis)
+    (let* ([version (document-version doc)]
+           [asked (let ([r (hashtable-ref (server-repeats s) entry #f)]) (if (and r (eqv? (car r) version)) (cdr r) '()))]
+           [lacked (if (and (analysis? analysis) (document-entry-analysable? entry)
+                            (eqv? version (document-version (document-entry-document entry))))
+                       (filter (lambda (text) (not (or (member text asked) (member text (analysis-overlays analysis)))))
+                               (open-texts-read-otherwise s entry analysis))
+                       '())])
+      (unless (null? lacked)
+        (hashtable-set! (server-repeats s) entry (cons version (append lacked asked)))
+        (scheduler-document-changed! (server-scheduler s) entry (document-entry-document entry)))))
+
+  (define (open-texts-read-otherwise s entry analysis)
+    (filter values
+      (map (lambda (other)
+             (let* ([doc (document-entry-document other)] [path (document-path doc)]
+                    [f (and (not (eq? other entry)) path (not (document-entry-out-of-sync? other))
+                            (not (member path (analysis-includes analysis)))
+                            (find (lambda (f) (string=? (source-file-path f) path)) (analysis-files analysis)))])
+               (and f (not (string=? (source-file-hash f) (text-hash (document-text doc))))
+                    (cons path (text-hash (document-text doc))))))
+           (document-table-entries (server-documents s)))))
+
   ;; An analysis is installed only for a version no older than the
   ;; installed one, and only for the open it was made for; a version is
   ;; analysed again after a failure, and one document has one analysis in
@@ -735,6 +767,7 @@
                (let ([installed (document-entry-analysis-version entry)])
                  (or (not installed) (>= (document-version doc) installed))))
       (document-entry-install-analysis! entry (document-version doc) analysis)
+      (repeat-with-open-texts! s entry doc analysis)
       (start-drop-test! s entry analysis)
       (when (document-entry-good-analysis entry)
         (release-parked! s (lambda (r) (eq? (parked-request-entry r) entry))))
@@ -1004,16 +1037,9 @@
     (server-running-diagnostics-set! s (fx- (server-running-diagnostics s) 1))
     (if c
         (log! s (log-level error) "reading changed files failed: ~a" (condition->string c))
-        (let* ([view (index-view (server-index s))]
-               [paths (append (map indexed-file-path (index-changes-changed result)) (index-changes-deleted result))]
-               [readers (filter (lambda (p)
-                                  (and (not (member p paths))
-                                       (exists (lambda (d) (member (dependency-path d) paths))
-                                               (file-summary-dependencies (index-view-summary view p)))))
-                                (index-view-files view))])
+        (begin
           (layouts-computed! s (index-changes-layouts result))
-          (files-changed! s (index-changes-changed result) (index-changes-deleted result))
-          (unless (null? readers) (submit-index-paths! s readers)))))
+          (files-changed! s (index-changes-changed result) (index-changes-deleted result)))))
 
   (define (did-open! s params)
     (let* ([item (json-ref params 'textDocument)]
@@ -1048,6 +1074,7 @@
 
   (define (forget-entry! s entry)
     (hashtable-delete! (server-drops s) entry)
+    (hashtable-delete! (server-repeats s) entry)
     (scheduler-document-closed! (server-scheduler s) entry)
     (set-contributions! s entry '()))
 
@@ -1169,20 +1196,10 @@
                 (file-summary-imports sm))))))
       (define (add-name! name)
         (hashtable-set! names name #t))
-      ;; A script can import past its header.
-      (define (add-imports! d)
-        (let ([c (document-cst d)])
-          (let-values ([(header specs) (cst-file-header c)])
-            (for-each (lambda (spec) (add-name! (import-spec-library-name spec))) specs))
-          (vector-for-each
-            (lambda (f)
-              (for-each (lambda (spec) (add-name! (import-spec-library-name spec)))
-                (or (cst-import-specs c (top-level-form-node f)) '())))
-            (cst-top-level-forms c))))
+      (define (add-imports! d) (for-each add-name! (cst-imported-libraries (document-cst d))))
       (define (wanted? d)
         (or (hashtable-contains? paths (document-path d))
-            (let-values ([(header specs) (cst-file-header (document-cst d))])
-              (and header (hashtable-contains? names (library-header-name header))))))
+            (let ([name (document-library-name d)]) (and name (hashtable-contains? names name)))))
       (for-each add-path! files)
       (add-imports! doc)
       (let loop ()
@@ -1191,6 +1208,13 @@
             (for-each (lambda (d) (hashtable-set! taken d #t) (add-path! (document-path d)) (add-imports! d)) added)
             (loop))))
       (map (lambda (d) (cons (document-path d) (document-text d))) (filter (lambda (d) (hashtable-contains? taken d)) others))))
+
+  (define (document-library-name d)
+    (let*-values ([(c) (document-cst d)] [(header specs) (cst-file-header c)])
+      (cond
+        [header (library-header-name header)]
+        [(and (cst-language-line c) (document-layout d)) (language-file-library-name (document-layout d) (document-path d))]
+        [else #f])))
 
   (define (position-request params)
     (values (document-uri-of params) (json-ref params 'position)))
@@ -1426,7 +1450,8 @@
            (list (cons 'complete (index-view-complete? view))
                  (cons 'files (list->vector (list-sort string<? (index-view-files view))))
                  (cons 'importers (if (string? library) (list->vector (index-view-importers view library)) (vector)))
-                 (cons 'workers (scheduler-live-workers (server-scheduler s))))))
+                 (cons 'workers (scheduler-live-workers (server-scheduler s)))
+                 (cons 'analyses (scheduler-analyses-sent (server-scheduler s))))))
        #t]
       [(string=? method "czlsp/test/facts")
        (let* ([uri (document-uri-of params)] [entry (document-entry-for (server-documents s) uri)]
@@ -1692,8 +1717,8 @@
                   'uninitialized (parse-client-capabilities '()) (position-encoding utf-16) '()
                   #f #f '() 0 #f #f #f '() (make-hashtable string-hash string=?) (make-hashtable equal-hash equal?)
                   (make-hashtable string-hash string=?) '() #f
-                  (make-index) '() (make-hashtable string-hash string=?) 1 #f #f (make-hashtable equal-hash equal?)
-                  (make-hashtable equal-hash equal?) (make-eq-hashtable))])
+                  (make-index) '() (make-hashtable string-hash string=?) (make-hashtable string-hash string=?) 1 #f #f (make-hashtable equal-hash equal?)
+                  (make-hashtable equal-hash equal?) (make-eq-hashtable) (make-eq-hashtable))])
         (server-scheduler-set! s
           (make-scheduler (worker-program-beside (car (command-line))) (server-state-mailbox s)
             (make-scheduler-callbacks

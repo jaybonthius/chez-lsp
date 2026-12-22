@@ -422,7 +422,7 @@
                                             (not (intentionally-unused? input n))
                                             name)))))))
                      (filter (lambda (x) (let ([h (head-name c x)]) (and h (member h defining)))) (list-nodes c))))])
-        (if (or (null? candidates) (not (every-export-written? c (facts-imports f))))
+        (if (or (null? candidates) (not (exports-in-text? input)) (not (every-export-written? c (facts-imports f))))
             '()
             (let ([elsewhere (other-file-names f (lint-input-path input))])
               (filter values

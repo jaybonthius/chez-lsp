@@ -7,6 +7,7 @@
     send-bytes! send-json! notify send-request request initialize! respond-to!
     ;; receiving
     client-received await-message await-response await-diagnostics await-quiet publications sync
+    analyses-sent analyses-after-polls
     response-result response-error-code
     ;; documents
     open-document! change-document! close-document! full-change range-change
@@ -151,6 +152,18 @@
       'params))
 
   (define (sync c) (request c "czlsp/sync" '()))
+
+  (define (analyses-sent c) (field (response-result (request c "czlsp/test/index" '())) 'analyses))
+
+  ;; A report of a file that is in no project makes the server look for
+  ;; changes at once.
+  (define (analyses-after-polls c n)
+    (unless (= n 0)
+      (notify c "workspace/didChangeWatchedFiles"
+        (list (cons 'changes (vector (list (cons 'uri "file:///nonexistent/polled.ss") (cons 'type 2))))))
+      (sync c)
+      (analyses-after-polls c (- n 1)))
+    (analyses-sent c))
 
   (define initialize!
     (case-lambda

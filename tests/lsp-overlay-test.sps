@@ -86,4 +86,31 @@
     (stop-server! c)
     (remove-project! p)))
 
+;; Chez reads an include from disk, so no analysis ever has the unsaved text.
+(test "an unsaved file that an imported library includes has its importer analysed once for each change"
+  (let* ([p (make-project "overlay-imported-include"
+              (list (cons ".cz" "(root)\n")
+                    (cons "m.sls" "(library (m) (export x) (import (chezscheme)) (include \"part.ss\"))\n")
+                    (cons "part.ss" "(define x 1)\n")
+                    (cons "u.sls" "(library (u) (export f) (import (chezscheme) (m)) (define (f) x))\n")))]
+         [c (start-server)])
+    (initialize! c)
+    (let ([u (path->uri (project-file p "u.sls"))] [part (path->uri (project-file p "part.ss"))])
+      (open-document! c u 1 (read-file (project-file p "u.sls")))
+      (open-document! c part 1 (read-file (project-file p "part.ss")))
+      (sync c)
+      (let ([before (analyses-sent c)])
+        (change-document! c part 2 (full-change "(define x 12)\n"))
+        (sync c)
+        (change-document! c part 3 (full-change "(define x 123)\n"))
+        (sync c)
+        (let ([after (analyses-sent c)])
+          (check-equal? 4 (- after before))
+          (check-equal? after (analyses-after-polls c 3)))
+        (change-document! c u 2 (full-change "(library (u) (export f) (import (chezscheme) (m)) (define (f) (list x)))\n"))
+        (sync c)
+        (check-equal? 5 (- (analyses-sent c) before))))
+    (stop-server! c)
+    (remove-project! p)))
+
 (test-exit)

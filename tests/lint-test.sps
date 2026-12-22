@@ -346,6 +346,48 @@
       (check (contains? "lib/a.sls:3:13: error: analysed alone" (output r))))
     (remove-project! p)))
 
+(test "files are analysed after those they import, in one worker, and their findings are printed by path"
+  (let* ([log (format "/tmp/cz-lint-order-log-~a" (process-id))]
+         [library (lambda (name imports)
+                    (cons (format "lib/~a.sls" name)
+                          (format "(library (lib ~a) (export f) (import (chezscheme)~{ (only (lib ~a))~})
+  (define-syntax logged
+    (lambda (x) (call-with-output-file ~s (lambda (out) (write (list (get-process-id) '~a) out)) 'append) #'1))
+  (define (f) (car (logged) 2)))\n" name imports log name)))]
+         [p (make-project "lint-order"
+              (list (cons ".cz" "(root)\n(lint (disable unused-import))\n") (library 'a '(b)) (library 'b '(c)) (library 'c '())
+                    (cons "main.sps" "(import (chezscheme) (lib a))\n(display (f 1))\n")))]
+         [run (lambda files
+                (let ([r (run-program linter (cons* "--jobs" "1" files) (project-root p) 120)])
+                  (let ([entries (call-with-input-file log
+                                   (lambda (in)
+                                     (let loop ([acc '()])
+                                       (let ([x (read in)])
+                                         (cond [(eof-object? x) (reverse acc)] [(member x acc) (loop acc)] [else (loop (cons x acc))])))))])
+                    (delete-file log)
+                    (cons entries (strip-root (output r) (project-root p))))))]
+         [finding (lambda (name)
+                    (format "ROOT/lib/~a.sls:4:15: warning: possible incorrect argument count in call (car 1 2) [argument-count]\n" name))])
+    (let ([given (run "lib/b.sls" "main.sps" "lib/a.sls" "lib/c.sls")] [by-path (string-append (finding "a") (finding "b") (finding "c"))])
+      (check-equal? '(c b a) (map cadr (car given)))
+      (check-equal? (map car (car given)) (make-list 3 (caaar given)))
+      (check-equal? by-path (cdr given))
+      (check-equal? by-path (cdr (run "lib"))))
+    (remove-project! p)))
+
+(test "an error in a file that a script includes is not blamed on the library the file also is"
+  (let ([p (make-project "included-library"
+             (list (cons ".cz" "(root)\n")
+                   (cons "a.sls" "(library (a) (export f) (import (chezscheme)) (define (f) (none)))\n")
+                   (cons "b.sls" "(library (b) (export f) (import (chezscheme)) (define (f x) (car x x)))\n")
+                   (cons "all.ss" "(include \"a.sls\")\n(include \"b.sls\")\n")))])
+    (check-equal?
+      (string-append
+        "ROOT/a.sls:1:60: error: attempt to reference unbound identifier none [unbound-identifier]\n"
+        "ROOT/b.sls:1:61: warning: possible incorrect argument count in call (car x x) [argument-count]\n")
+      (strip-root (output (run-program linter (list "--jobs" "1" "a.sls" "b.sls" "all.ss") (project-root p) 120)) (project-root p)))
+    (remove-project! p)))
+
 (test "a file headed by import is checked as a script unless its configuration or a #! line makes it a program"
   (let* ([body "(import (lib a))\n(define (show) (list (x) 'shown))\n(display (show))\n"]
          [p (make-project "import-headed"

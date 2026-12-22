@@ -28,6 +28,18 @@
       (check-equal? 3 (length (project-layout-library-files (car (car computed))))))
     (remove-project! p)))
 
+(test "changed files are indexed after those they import"
+  (let* ([p (make-project "indexing-changed-order"
+              (list (cons ".cz" "(root)\n")
+                    (cons "lib/a.sls" "(library (lib a) (export) (import (chezscheme) (lib b)))\n")
+                    (cons "lib/b.sls" (tiny-library "(lib b)"))))]
+         [root (project-root p)] [paths (list (project-file p "lib/a.sls") (project-file p "lib/b.sls"))])
+    (check-equal? (reverse paths)
+      (map indexed-file-path
+        (index-changes-changed
+          (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list (project-layout p))) paths))))
+    (remove-project! p)))
+
 (test "a task checks a layout against its files once, however many of its paths it is given"
   (let* ([p (make-project "indexing-checked-once"
               (list (cons ".cz" "(root)\n") (cons "lib/a.sls" (tiny-library "(lib a)"))))]

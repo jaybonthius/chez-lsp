@@ -9,7 +9,7 @@
     analysis? analysis-path analysis-text-hash analysis-kind-guessed? analysis-status analysis-failure
     analysis-file-diagnostics analysis-files analysis-absent-files analysis-includes
     analysis-heap-bytes analysis-diagnostics-for analysis-errors analysis-facts analysis-unresolved-labels
-    analysis-unknown-records analysis-unpaired-definitions
+    analysis-unknown-records analysis-unpaired-definitions analysis-overlays
     run-status run-status-set
     source-file? source-file-path source-file-hash source-file-stamp source-file-library
     analysis-from-result failed-analysis
@@ -30,11 +30,11 @@
   (define-record-type analysis
     (nongenerative) (sealed #t)
     (fields path text-hash kind-guessed? status failure file-diagnostics files absent-files includes heap-bytes
-            facts unresolved-labels unknown-records unpaired-definitions))
+            facts unresolved-labels unknown-records unpaired-definitions overlays))
 
   (define-record-type (analysis-request make-analysis-request-record analysis-request?)
     (nongenerative) (sealed #t)
-    (fields path text cst kind kind-guessed? layout payload))
+    (fields path text cst kind kind-guessed? layout overlays payload))
 
   (define (analysis-diagnostics-for a path)
     (cond
@@ -67,21 +67,30 @@
       (assertion-violationf 'make-analysis-request "~s is not a list of overlays" overlays))
     (let ([forms (vector->list (cst-top-level-forms c))])
       (and (memq kind '(library program script))
-           (or (eq? kind 'script) (fx= (vector-length (cst-diagnostics c)) 0))
-           (make-analysis-request-record path t c kind kind-guessed? layout
+           (or (and (eq? kind 'script) (not (cst-language-line c))) (fx= (vector-length (cst-diagnostics c)) 0))
+           (make-analysis-request-record path t c kind kind-guessed? layout overlays
             (list (cons 'path path)
                  (cons 'text (text-string t))
                  (cons 'kind (symbol->string kind))
                  (cons 'overlays (list->vector (map (lambda (o) (vector (car o) (text-string (cdr o)))) overlays)))
+                 (cons 'language (language-json path c layout))
                  (cons 'forms
-                   (list->vector
-                     (map (lambda (f)
-                            (let ([x (top-level-form-node f)] [mode (top-level-form-mode f)])
-                              (vector (if (node? x) (node-start x) (token-start x))
-                                      (if (node? x) (node-end x) (token-end x))
-                                      (symbol->string (reader-mode-syntax mode))
-                                      (symbol->string (reader-mode-fold mode)))))
-                          (filter (lambda (f) (not (form-error? (top-level-form-node f)))) forms)))))))))
+                   (if (cst-language-line c)
+                       (vector (whole-text-json t c))
+                       (list->vector
+                         (map (lambda (f) (form-span-json (top-level-form-node f) (top-level-form-mode f)))
+                              (filter (lambda (f) (not (form-error? (top-level-form-node f)))) forms))))))))))
+
+  ;; Only the worker, which runs the language, can tell a language's forms
+  ;; apart, so it is given the whole text as one.
+  (define (whole-text-json t c)
+    (let ([mode (cst-mode-at c 0)])
+      (vector 0 (text-length t) (symbol->string (reader-mode-syntax mode)) (symbol->string (reader-mode-fold mode)))))
+
+  (define (language-json path c layout)
+    (if (cst-language-line c)
+        (list->vector (or (language-file-library-name layout path) '()))
+        'null))
 
   (define-record-type (repaired-copy new-repaired-copy repaired-copy?)
     (nongenerative) (sealed #t)
@@ -169,15 +178,18 @@
     (let* ([c (repaired-copy-cst copy)]
            [forms (vector->list (cst-top-level-forms c))]
            [header (and (eq? kind 'library) (pair? forms) (cst-library-header c (top-level-form-node (car forms))))]
-           [spans (if header
-                      (let ([x (top-level-form-node (car forms))] [mode (top-level-form-mode (car forms))])
-                        (map (lambda (d) (form-span-json d mode)) (list-tail (vector->list (node-data x)) 3)))
-                      (map (lambda (f) (form-span-json (top-level-form-node f) (top-level-form-mode f))) forms))])
+           [spans (cond
+                    [(cst-language-line c) (list (whole-text-json (repaired-copy-text copy) c))]
+                    [header
+                     (let ([x (top-level-form-node (car forms))] [mode (top-level-form-mode (car forms))])
+                       (map (lambda (d) (form-span-json d mode)) (list-tail (vector->list (node-data x)) 3)))]
+                    [else (map (lambda (f) (form-span-json (top-level-form-node f) (top-level-form-mode f))) forms)])])
       (and (memq kind '(library program script))
-           (make-analysis-request-record path (repaired-copy-text copy) c (file-kind script) #f layout
+           (make-analysis-request-record path (repaired-copy-text copy) c (file-kind script) #f layout '()
              (list (cons 'path path)
                    (cons 'text (text-string (repaired-copy-text copy)))
                    (cons 'kind "script")
+                   (cons 'language (language-json path c layout))
                    (cons 'forms (list->vector spans)))))))
 
   (define (bad-analysis fmt . args)
@@ -218,21 +230,31 @@
       [(node-head-token x) => (lambda (tok) (values (token-start tok) (token-end tok)))]
       [else (values (node-start x) (fxmin (node-end x) (fx+ (node-start x) 1)))]))
 
+  ;; A file in a language has no import clause, only import forms.
   (define (import-specs-of c kind form)
     (let-values ([(header specs) (cst-file-header c)])
       (cond
+        [(and (cst-language-line c) (not header)) (import-form-specs c)]
         [(eq? kind 'library) (if header specs '())]
         [(eq? kind 'program) (if header '() specs)]
         [(and form (cst-import-specs c form)) => values]
         [else '()])))
 
+  (define (import-form-specs c)
+    (apply append
+      (filter values
+        (map (lambda (f) (cst-import-specs c (top-level-form-node f)))
+             (vector->list (cst-top-level-forms c))))))
+
   (define (all-import-specs c kind)
     (case kind
       [(library program) (import-specs-of c kind #f)]
-      [else (apply append
-              (filter values
-                (map (lambda (f) (cst-import-specs c (top-level-form-node f)))
-                     (vector->list (cst-top-level-forms c)))))]))
+      [else (import-form-specs c)]))
+
+  ;; What a language does without a place of its own is placed at its line.
+  (define (form-head-span c form)
+    (let ([line (cst-language-line c)])
+      (if line (values (token-start line) (token-end line)) (first-token-span form))))
 
   (define (multi-line? t start end)
     (not (fx= (text-offset-line t start) (text-offset-line t (fxmax start (fx- end 1))))))
@@ -299,7 +321,7 @@
                  [file (and (vector? span) (vector-ref span 0))]
                  [sev (rule-severity-of rule)])
             (define (at-form-head)
-              (let-values ([(start end) (first-token-span form)]) (add! 0 (make-diagnostic rule sev start end message '() (diagnostic-tag-set)))))
+              (let-values ([(start end) (form-head-span c form)]) (add! 0 (make-diagnostic rule sev start end message '() (diagnostic-tag-set)))))
             (define (at-spec spec text related)
               (add! 0 (make-diagnostic rule (if (eq? sev (severity error)) sev (severity information))
                         (node-start* (import-spec-node spec)) (node-end* (import-spec-node spec))
@@ -311,7 +333,7 @@
             (define (spec-span spec)
               (if spec
                   (values (node-start* (import-spec-node spec)) (node-end* (import-spec-node spec)))
-                  (first-token-span form)))
+                  (form-head-span c form)))
             (define library-names (map vector->list (vector->list libraries)))
             (when (and file (fx>= file (vector-length file-vector)))
               (bad-analysis "a span names file ~a, which the result lacks" file))
@@ -334,7 +356,7 @@
                           (add! file (make-diagnostic rule sev (vector-ref span 1) (vector-ref span 2) message '() (diagnostic-tag-set)))
                           ;; The include no longer holds the text the worker
                           ;; read, so the finding cannot be placed in it.
-                          (let-values ([(start end) (first-token-span form)])
+                          (let-values ([(start end) (form-head-span c form)])
                             (add! 0 (make-diagnostic rule sev start end
                                       (format "~a in included file ~a: ~a~a"
                                         (if (eq? sev (severity error)) "error" "warning")
@@ -364,7 +386,7 @@
                                      '()))])
                  (if spec
                      (at-spec spec text related)
-                     (let-values ([(start end) (first-token-span form)])
+                     (let-values ([(start end) (form-head-span c form)])
                        (add! 0 (make-diagnostic rule sev start end text related (diagnostic-tag-set))))))]
               [(exists (lambda (name) (assoc name ambiguous)) library-names)
                => (lambda (entry)
@@ -456,10 +478,11 @@
              (guard (c [(bad-facts? c) (bad-analysis "~a" (condition-message c))])
                (result-facts json t c path files includes macro)))
         (count-field json 'unresolvedLabels) (count-field json 'unknownRecords)
-        (count-field json 'unpairedDefinitions))))
+        (count-field json 'unpairedDefinitions)
+        (map (lambda (o) (cons (car o) (text-hash (cdr o)))) (analysis-request-overlays request)))))
 
   (define (failed-analysis path t reason)
-    (make-analysis path (text-hash t) #f (run-status failed) reason (list (list path t)) '() '() '() 0 #f 0 0 0))
+    (make-analysis path (text-hash t) #f (run-status failed) reason (list (list path t)) '() '() '() 0 #f 0 0 0 '()))
 
   ;; A failed analysis adds a note saying why, so a file is never silently
   ;; left unchecked.

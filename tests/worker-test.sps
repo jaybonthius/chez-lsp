@@ -1,6 +1,6 @@
 (import (chezscheme) (check) (hazards) (lsp worker) (analysis config) (analysis threads)
         (analysis text) (analysis reader) (lsp analysis) (analysis document) (analysis posix) (analysis project)
-        (lsp facts))
+        (lsp facts) (lsp absent-paths))
 
 (include "worker/bridge.ss")
 
@@ -293,6 +293,37 @@
       (stop! w events))
     (remove-project! p)))
 
+(test "a message is whole whatever the name of the procedure that raised it"
+  (let ([p (make-project "worker-who"
+             (list (cons ".cz" "(root)\n")
+                   (cons "a.sls"
+                         "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (syntax-violation 'shapes:area \"no: such shape\" x)))\n  (define v (m)))\n")
+                   (cons "b.sls"
+                         "(library (b) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (error #f \"no name\")))\n  (define v (m)))\n")))])
+    (let-values ([(w events config hello) (start p)])
+      (for-each
+        (lambda (name message)
+          (let-values ([(result analysis) (analyse w events config p name)])
+            (check-equal? (list message)
+              (map (lambda (c) (cdr (assq 'message c))) (vector->list (conditions result))))))
+        '("a.sls" "b.sls") '("no: such shape (m)" "no name"))
+      (stop! w events))
+    (remove-project! p)))
+
+(test "a macro that compiles a library to an object file of its own gets the file"
+  (let ([p (make-project "worker-own-object"
+             (list (cons ".cz" "(root)\n")
+                   (cons "lib/part.sls" "(library (lib part) (export part) (import (chezscheme)) (define part 1))\n")
+                   (cons "lib/other.sls" "(library (lib other) (export other) (import (chezscheme) (lib part)) (define other part))\n")
+                   (cons "a.sls"
+                         "(library (a) (export) (import (chezscheme))\n  (define-syntax m (lambda (x) (maybe-compile-library \"lib/other.sls\" \"other.so\") #'1))\n  (define v (m)))\n")))])
+    (let-values ([(w events config hello) (start p)])
+      (let-values ([(result analysis) (analyse w events config p "a.sls")])
+        (check-equal? '#() (conditions result))
+        (check (file-exists? (project-file p "other.so"))))
+      (stop! w events))
+    (remove-project! p)))
+
 ;; A library that is not found is searched for again in every analysis
 ;; that imports it, and the worker is checked against every place searched
 ;; before each analysis.
@@ -303,11 +334,11 @@
                    (cons "main.sps" "(import (chezscheme) (lib absent))\n(display 1)\n")))])
     (let-values ([(w events config hello) (start p)])
       (analyse w events config p "main.sps")
-      (let ([searched (length (worker-absent-files w))])
+      (let ([searched (absent-paths-count (worker-absent-files w))])
         (check (> searched 0))
         (analyse w events config p "main.sps")
         (analyse w events config p "main.sps")
-        (check-equal? searched (length (worker-absent-files w))))
+        (check-equal? searched (absent-paths-count (worker-absent-files w))))
       (stop! w events))
     (remove-project! p)))
 

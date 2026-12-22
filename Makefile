@@ -3,6 +3,7 @@ CAP ?=
 PREFIX ?= $(HOME)/.local
 ANALYSIS_DIR ?= ../chez-analysis
 FMT_DIR ?= ../chez-fmt
+LANG_DIR ?= ../chez-lang
 OBJ := build/obj
 DEPENDENCIES := $(ANALYSIS_DIR)/build/obj/src:$(FMT_DIR)/build/obj/src
 LIBDIRS := src::$(OBJ)/src:tests/lib::$(OBJ)/tests/lib:$(DEPENDENCIES)
@@ -10,6 +11,7 @@ LIBDIRS := src::$(OBJ)/src:tests/lib::$(OBJ)/tests/lib:$(DEPENDENCIES)
 # never in the user's.
 TEST_CACHE ?= /tmp/cz-tests-$(shell id -u)
 RUN := env XDG_CACHE_HOME=$(TEST_CACHE) ANALYSIS_DIR=$(abspath $(ANALYSIS_DIR)) FMT_DIR=$(abspath $(FMT_DIR)) \
+  LANG_DIR=$(abspath $(LANG_DIR)) \
   $(SCHEME) --libdirs $(LIBDIRS) --script tests/run.ss
 BUILD_TIMEOUT ?= 600
 TEST_TIMEOUT ?= 300

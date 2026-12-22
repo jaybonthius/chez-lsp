@@ -1,13 +1,24 @@
-;; Each library directory is paired with /dev/null as its object directory,
-;; under which no object file can exist, so every library loads from source.
+;; Chez hands a library it finds as source to the compile handler, which
+;; installs it and writes nothing, so every library loads from source and
+;; one in a language can be read by its language. The object file is given
+;; as /dev/null because Chez makes the directories above it. The handler
+;; Chez had still serves project code that compiles a library to an object
+;; file of its own.
 ;; A library that two roots of the project supply is reported as not found,
 ;; without searching, so Chez never picks one of them by the order of the
 ;; directories.
 (define (with-dependency-loading settings note-library! note-absent! note-missing! thunk)
+  (define sources (make-hashtable string-hash string=?))
   (parameterize ([library-directories
-                  (map (lambda (d) (cons d "/dev/null")) (worker-settings-library-directories settings))]
+                  (map (lambda (d) (cons d no-object)) (worker-settings-library-directories settings))]
                  [library-extensions (worker-settings-library-extensions settings)]
-                 [compile-imported-libraries #f]
+                 [compile-imported-libraries #t]
+                 [compile-library-handler
+                  (let ([previous (compile-library-handler)])
+                    (lambda (src obj)
+                      (if (string=? obj no-object)
+                          (install-library! src (hashtable-ref sources src src))
+                          (previous src obj))))]
                  [library-search-handler
                   (let ([previous (library-search-handler)])
                     (lambda (who name dir* ext*)
@@ -18,11 +29,34 @@
                           (let-values ([(src obj obj-exists?) (previous who name dir* ext*)])
                             (for-each note-absent! (searched-candidates name dir* ext* src))
                             (if src (note-library! src name) (note-missing! name))
-                            (let ([o (overlay-for src)])
-                              (if o
-                                  (values (overlay-copy! o) obj #f)
-                                  (values src obj obj-exists?)))))))])
+                            (cond
+                              [(not src) (values src obj obj-exists?)]
+                              [(overlay-for src)
+                               => (lambda (o)
+                                    (let ([copy (overlay-copy! o)])
+                                      (hashtable-set! sources copy src)
+                                      (values copy no-object #f)))]
+                              [else (values src no-object #f)])))))])
     (thunk)))
+
+(define no-object "/dev/null")
+
+;; found is where the search found the library, which src is a copy of when
+;; it is an overlay's, and which names a library in a language. The path is
+;; made absolute because load-library searches for a relative one.
+(define (install-library! src found)
+  (let* ([bytes (read-file-bytes src)] [text (decode-source-bytes bytes)])
+    (if (language-line-end text)
+        (let-values ([(name directory)
+                      (language-library-name+directory (absolute-source-path found)
+                        (map (lambda (d) (absolute-source-path (car d))) (library-directories))
+                        (map car (library-extensions)))])
+          (eval
+            (parameterize ([loading-libraries (cons name (loading-libraries))])
+              (language-library-form
+                (read-language-file text (make-source-file-descriptor src (open-bytevector-input-port bytes)))
+                (map string->symbol name)))))
+        (load-library (absolute-source-path src)))))
 
 ;; The library search Chez documents, repeated to learn every candidate it
 ;; tried before the one it used, so that a file created at one of them later

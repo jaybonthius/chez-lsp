@@ -53,10 +53,11 @@
             (fail "root does not span the text"))
           #f))))
 
-  ;; Chez reads a script header's line as nothing; spaces keep the offsets.
+  ;; Chez reads a script header's line as nothing, and the reader of a
+  ;; language takes the language line; spaces keep the offsets.
   (define (chez-text c s)
     (let ([tokens (cst-tokens c)])
-      (if (and (fx> (vector-length tokens) 0) (eq? (token-kind (vector-ref tokens 0)) 'script-header))
+      (if (and (fx> (vector-length tokens) 0) (memq (token-kind (vector-ref tokens 0)) '(script-header language-line)))
           (let ([copy (string-copy s)])
             (do ([i 0 (fx+ i 1)]) ((fx= i (token-end (vector-ref tokens 0))) copy)
               (unless (char=? (string-ref copy i) #\newline) (string-set! copy i #\space))))

@@ -1,6 +1,9 @@
 (define-record-type analyze-request
   (nongenerative) (sealed #t)
-  (fields id path text kind forms overlays verify? rename))
+  (fields id path text kind language forms overlays verify? rename))
+
+;; language is #f for a file in no language, and otherwise the name of the
+;; library its path makes it, empty when that is none.
 
 ;; A text the server gives for a file, which this run reads in place of the
 ;; file: an open document's unsaved text, or a text a rename would write.
@@ -116,6 +119,14 @@
   (and (fx<= (string-length prefix) (string-length s))
        (string=? prefix (substring s 0 (string-length prefix)))))
 
+(define (string-search s part)
+  (let ([n (string-length part)])
+    (let loop ([i 0])
+      (cond
+        [(fx> (fx+ i n) (string-length s)) #f]
+        [(string=? (substring s i (fx+ i n)) part) i]
+        [else (loop (fx+ i 1))]))))
+
 (define (string-index s c start)
   (let loop ([i start])
     (cond
@@ -130,8 +141,9 @@
                  (string-append " near line 0, char 0 of " location-marker))])
     (cond
       [(or (string-prefix? "Exception in " text) (string-prefix? "Warning in " text))
-       (let ([colon (string-index text #\: 0)])
-         (if (and colon (fx< (fx+ colon 1) (string-length text)))
+       ;; The procedure's name before the message can hold a colon of its own.
+       (let ([colon (string-search text ": ")])
+         (if colon
              (substring text (fx+ colon 2) (string-length text))
              text))]
       [(string-prefix? "Exception: " text) (substring text 11 (string-length text))]
@@ -157,6 +169,16 @@
                         (if (string=? message "") "unknown error" message))
                     source))))))
 
+;; A form a macro built around what the file says has its place in the
+;; macro's library; the parts the file wrote keep theirs.
+(define (first-source own? x)
+  (let ([a (syntax->annotation x)])
+    (if (and a (own? (annotation-source a)))
+        (annotation-source a)
+        (syntax-case x ()
+          [(head . rest) (or (first-source own? #'head) (first-source own? #'rest))]
+          [_ #f]))))
+
 (define (library-name-strings name)
   (and (list? name) (pair? name) (symbol? (car name))
        (map symbol->string (filter symbol? name))))
@@ -177,7 +199,7 @@
 
 (define-record-type run-file
   (nongenerative) (sealed #t)
-  (fields index path sfd library? include? (mutable stamp) (mutable hash) (mutable text)))
+  (fields index path sfd library include? (mutable stamp) (mutable hash) (mutable text)))
 
 (define max-conditions 1000)
 
@@ -289,28 +311,35 @@
                               [(equal? p copy) path]
                               [else p])))
                         (lambda (p) (run-file-text-of request p))))])
-    (define (add-file! s path library? include?)
-      (let ([f (make-run-file (length file-list) path s library? include? #f #f #f)])
+    (define (add-file! s path library include?)
+      (let ([f (make-run-file (length file-list) path s library include? #f #f #f)])
         (hashtable-set! files s f)
         (set! file-list (cons f file-list))
         f))
     (define (note-sfd! s)
       (unless (hashtable-ref files s #f)
         (let ([p (absolute-source-path (source-file-descriptor-path s))])
-          (let ([library? (and (string? p) (hashtable-contains? library-names p))])
-            (add-file! s p library? (and (not library?) (null? (loading-libraries))))))))
+          (let ([library (or (hashtable-ref library-descriptors s #f) (and (string? p) (hashtable-ref library-names p #f)))])
+            (when library (hashtable-set! library-descriptors s library))
+            (add-file! s p library (and (not library) (null? (loading-libraries))))))))
+    (define (own-source? s)
+      (and s (let ([f (hashtable-ref files (source-object-sfd s) #f)])
+               (and f (or (fx= (run-file-index f) 0) (run-file-include? f))))))
     (define (record! c form)
-      (let-values ([(message source) (condition-message+source c)])
+      (let*-values ([(message printed-source) (condition-message+source c)]
+                    [(source)
+                     (values
+                       (or (and printed-source (null? (loading-libraries-at c)) (syntax-violation? c)
+                                (begin (note-sfd! (source-object-sfd printed-source))
+                                       (not (own-source? printed-source)))
+                                (first-source own-source? (syntax-violation-form c)))
+                           printed-source))])
         (let* ([rule (condition-rule c)]
                [file (and source (source-object? source)
                           (begin (note-sfd! (source-object-sfd source))
                                  (hashtable-ref files (source-object-sfd source) #f)))]
                [span (and file (list (run-file-index file) (source-object-bfp source) (source-object-efp source)))]
-               [stack (let ([raised (hashtable-ref raise-contexts c '())])
-                        (cond
-                          [(pair? raised) raised]
-                          [(missing-context c) => values]
-                          [else (loading-libraries)]))]
+               [stack (loading-libraries-at c)]
                [key (list rule message span)])
           (when (and walker (not (warning-only? c)))
             ((canonical-walk-error! walker) form c))
@@ -322,6 +351,12 @@
                       (and (pair? stack) (car (last-pair stack)))
                       (if span '() (irritant-libraries c)))
                     conditions))))))
+    (define (loading-libraries-at c)
+      (let ([raised (hashtable-ref raise-contexts c '())])
+        (cond
+          [(pair? raised) raised]
+          [(missing-context c) => values]
+          [else (loading-libraries)])))
     ;; Chez's library manager catches an error while it loads a library and
     ;; raises it again outside the load, so a library that was not found
     ;; is placed by the libraries being loaded when the search failed.
@@ -358,17 +393,21 @@
       (lambda ()
         (with-overlays request
           (lambda ()
-            (let* ([units (read-units)]
+            ;; A language can be read only where its library is found.
+            (let* ([units (if (analyze-request-language request) '() (read-units))]
                    [outcome
                     (begin
-                      (set! own-library (and (string=? kind "library") (pair? units) (library-form-library-name (cdar units))))
+                      (set! own-library
+                        (and (string=? kind "library")
+                             (or (request-language-library request)
+                                 (and (pair? units) (library-form-library-name (cdar units))))))
                       (compile-units request settings saved-parameters sfd units interaction
                         (lambda (form thunk) (compiling record! raise-contexts form thunk))
                         note-library! note-absent! note-missing! source-object-wrapper
                         (lambda () (set! recycle? #t))
                         walker))]
                    [phase0-syntax (and walker ((canonical-walk-finish! walker)))])
-              (finish-run request text sfd (reverse file-list) library-stamps library-names absent (reverse conditions)
+              (finish-run request text sfd (reverse file-list) library-stamps absent (reverse conditions)
                 (or recycle? (not (equal? fingerprint (process-fingerprint)))) outcome settings files phase0-syntax)))))
       (lambda () (release-interaction-environment! kind interaction)))))
 
@@ -457,6 +496,28 @@
     (let ([token (top-ribcage-key (environment-top-ribcage environment))])
       (for-each (lambda (s) (#%$sremprop s token)) (oblist)))))
 
+(define (request-language-library request)
+  (let ([name (analyze-request-language request)]) (and (pair? name) name)))
+
+;; A language is no import of the file's forms, but a change to it changes
+;; what they mean.
+(define (language-entries text)
+  (map (lambda (strings) (list (map string->symbol strings) #f #f))
+       (language-line-libraries (substring text 0 (language-line-end text)))))
+
+(define (language-units request sfd)
+  (let ([kind (analyze-request-kind request)] [name (request-language-library request)])
+    (when (and (string=? kind "library") (not name))
+      (language-problem "this file is under no library directory, so it is no library; add the directory its name starts from to library-directories in .cz"))
+    (let ([reading (read-language-file (analyze-request-text request) sfd)])
+      (values
+        (map (lambda (form) (cons 0 form))
+             (cond
+               [(string=? kind "library") (list (language-library-form reading name))]
+               [(string=? kind "program") (list (language-program-form reading))]
+               [else (language-script-forms reading name)]))
+        (language-reading-forms reading)))))
+
 ;; The hooks are made inside the run, after its parameters are restored, so
 ;; they wrap the expander in force and not one captured earlier.
 (define (compile-units request settings saved-parameters sfd units environment compiling note-library! note-absent!
@@ -464,12 +525,16 @@
   (let* ([path (analyze-request-path request)]
          [kind (analyze-request-kind request)]
          [library? (string=? kind "library")]
-         [library-name (and library? (pair? units) (library-form-library-name (cdar units)))]
+         [library-name (and library?
+                            (or (request-language-library request)
+                                (and (pair? units) (library-form-library-name (cdar units)))))]
          [unit (cons path library-name)]
          [log (and expander-patched? adapter-shapes (new-expansion-log))]
          [directory (current-directory)]
          [completed '()]
          [leftover 0]
+         [units units]
+         [own-forms #f]
          [script-environment (and (string=? kind "script") environment)]
          [captures '()]
          [environment-names '()]
@@ -514,6 +579,12 @@
                                    [expansion-unit unit])
                       (with-expansion-observer log
                         (lambda ()
+                          (when (analyze-request-language request)
+                            (compiling 0
+                              (lambda ()
+                                (let-values ([(language-units forms) (language-units request sfd)])
+                                  (set! units language-units)
+                                  (set! own-forms forms)))))
                           (cond
                             [(string=? kind "program")
                              (when (fx= (length units) (length (analyze-request-forms request)))
@@ -523,7 +594,7 @@
                                      (lambda ()
                                        (compile-to-port
                                          (if (and (fx= (length forms) 1)
-                                                  (let ([d (annotation-stripped (car forms))])
+                                                  (let ([d (strip (car forms))])
                                                     (and (pair? d) (eq? (car d) 'top-level-program))))
                                              forms
                                              (list (cons 'top-level-program forms)))
@@ -544,11 +615,15 @@
                                          (let ([name (library-form-library-name (cdr u))])
                                            ;; Its importers in later runs find it installed,
                                            ;; without a search that would say where it is.
-                                           (when name (hashtable-set! library-paths (map symbol->string name) path)))))))
+                                           (when name
+                                             (hashtable-set! library-descriptors sfd (library-name-strings name))
+                                             (hashtable-set! library-paths (library-name-strings name) path)))))))
                                units)]))))
                     (set! captures (captured))
                     (unless walker
-                      (set! import-entries (import-entries-of kind (map cdr units)))
+                      (set! import-entries
+                        (append (import-entries-of kind (map cdr units))
+                                (if (analyze-request-language request) (language-entries (analyze-request-text request)) '())))
                       (set! environment-names
                         (guard (c [(serious-condition? c) '()])
                           (analysis-environment-names kind (map cdr units) script-environment
@@ -556,7 +631,7 @@
           (lambda ()
             (set-timer 0)
             (current-directory directory)))))
-    (make-run-outcome request captures log (map cdr units) library-name (reverse completed) leftover
+    (make-run-outcome request captures log (or own-forms (map cdr units)) library-name (reverse completed) leftover
       environment-names import-entries)))
 
 ;; Chez opens a path that starts with ./ or ../, or one the library search
@@ -616,6 +691,11 @@
 ;; library loaded in an earlier run is not searched for again.
 (define library-paths (make-hashtable equal-hash equal?))
 
+;; Code a macro makes is placed in the macro's library, which may have been
+;; loaded in an earlier run. A file read as a library can later be included,
+;; so the descriptor of that reading tells them apart, and its path does not.
+(define library-descriptors (make-weak-eq-hashtable))
+
 ;; A key can name a file this run did not read: a library a warm worker
 ;; loaded in an earlier run, which it reports with the hash and stamp of
 ;; that load.
@@ -626,7 +706,7 @@
     (list->vector
       (map (lambda (i) (let ([f (vector-ref forms i)]) (vector (form-span-start f) (form-span-end f)))) indices))))
 
-(define (facts-json outcome file-list files library-names)
+(define (facts-json outcome file-list files)
   (let ([extra '()] [by-path (make-hashtable string-hash string=?)])
     (define (file-index source)
       (let ([f (hashtable-ref files (source-object-sfd source) #f)])
@@ -639,6 +719,12 @@
                    (set! extra (cons (vector path (vector-ref known 0) (vector-ref known 1) (vector-ref known 2)) extra))
                    (hashtable-set! by-path path i)
                    i)))))
+    ;; A library the worker already holds is not read, and is still a file
+    ;; whose change makes this analysis out of date.
+    (define (imported-path strings)
+      (let ([path (hashtable-ref library-paths strings #f)])
+        (when path (path-index path))
+        (or path 'null)))
     (for-each (lambda (f) (when (and (string? (run-file-path f)) (run-file-hash f))
                             (hashtable-set! by-path (run-file-path f) (run-file-index f))))
       file-list)
@@ -647,30 +733,30 @@
                (cons (analyze-request-path (run-outcome-request outcome)) (run-outcome-library-name outcome))
                (run-outcome-annotations outcome)
                (lambda (s) (file-index s)))])
-      (let ([json (collected->json c file-index path-index (run-outcome-library-name outcome))])
+      (let* ([json (collected->json c file-index path-index (run-outcome-library-name outcome))]
+             ;; An import outside the header, in a script or a body
+             ;; or an included file, shows only as a requirement of
+             ;; the compiled code; a warm worker finds such a library
+             ;; installed, so the files it read do not show it.
+             [imports
+              (let ([entries (run-outcome-import-entries outcome)])
+                (append
+                  (map (lambda (entry)
+                         (let ([strings (map symbol->string (car entry))]
+                               [span (let ([s (and (annotation? (cadr entry)) (annotation-source (cadr entry)))])
+                                       (and s (eqv? (file-index s) 0) s))])
+                           (vector (list->vector strings) (imported-path strings)
+                             (if span (source-object-bfp span) 'null) (if span (source-object-efp span) 'null)
+                             (if (caddr entry) (list->vector (caddr entry)) 'null))))
+                       entries)
+                  (map (lambda (name)
+                         (let ([strings (map symbol->string name)])
+                           (vector (list->vector strings) (imported-path strings) 'null 'null 'null)))
+                       (filter (lambda (name) (not (assoc name entries))) (collected-imports c)))))])
         (values
           (append json
             (list (cons 'completedForms (form-spans (run-outcome-request outcome) (run-outcome-completed-forms outcome)))
-                  ;; An import outside the header, in a script or a body
-                  ;; or an included file, shows only as a requirement of
-                  ;; the compiled code; a warm worker finds such a library
-                  ;; installed, so the files it read do not show it.
-                  (cons 'imports
-                    (let ([entries (run-outcome-import-entries outcome)])
-                      (list->vector
-                        (append
-                          (map (lambda (entry)
-                                 (let ([strings (map symbol->string (car entry))]
-                                       [span (let ([s (and (annotation? (cadr entry)) (annotation-source (cadr entry)))])
-                                               (and s (eqv? (file-index s) 0) s))])
-                                   (vector (list->vector strings) (hashtable-ref library-paths strings 'null)
-                                     (if span (source-object-bfp span) 'null) (if span (source-object-efp span) 'null)
-                                     (if (caddr entry) (list->vector (caddr entry)) 'null))))
-                               entries)
-                          (map (lambda (name)
-                                 (let ([strings (map symbol->string name)])
-                                   (vector (list->vector strings) (hashtable-ref library-paths strings 'null) 'null 'null 'null)))
-                               (filter (lambda (name) (not (assoc name entries))) (collected-imports c)))))))
+                  (cons 'imports (list->vector imports))
                   (cons 'includes
                     (list->vector (map run-file-index (filter run-file-include? (cdr file-list)))))
                   (cons 'environment
@@ -683,7 +769,7 @@
           (collected-unknown-records c)
           (fx+ (collected-unpaired c) (run-outcome-leftover outcome)))))))
 
-(define (finish-run request text sfd file-list library-stamps library-names absent conditions recycle? outcome settings files
+(define (finish-run request text sfd file-list library-stamps absent conditions recycle? outcome settings files
                     phase0-syntax)
   (let ([changed? #f])
     (for-each
@@ -704,7 +790,7 @@
               (if (and bytes
                        (let ([check (make-source-file-descriptor path (open-bytevector-input-port bytes))])
                          (= (source-file-descriptor-checksum check) (source-file-descriptor-checksum (run-file-sfd f))))
-                       (or (not (run-file-library? f))
+                       (or (not (run-file-library f))
                            (let ([now (file-stamp path)]) (and now (file-stamp=? now stamp)))))
                   (let ([decoded (decode-source-bytes bytes)])
                     (run-file-stamp-set! f stamp)
@@ -722,11 +808,11 @@
                (vector (if (string? path) path (format "~a" path))
                        (or (run-file-hash f) 'null)
                        (stamp->json (run-file-stamp f))
-                       (let ([name (and (string? path) (hashtable-ref library-names path #f))])
+                       (let ([name (run-file-library f)])
                          (if name (list->vector name) 'null)))))])
       (let-values ([(facts extra unresolved unknown unpaired)
                     (if (and adapter-shapes (not changed?) (not (analyze-request-verify? request)))
-                        (facts-json outcome file-list files library-names)
+                        (facts-json outcome file-list files)
                         (values 'null '() 0 0 0))])
         (unless changed?
           (for-each
@@ -814,13 +900,28 @@
   (ensure-directory! (path-parent path))
   (call-with-output-file path (lambda (out) (put-string out text))))
 
+;; That import accepts a library its compile handler installed without
+;; writing the object file is how Chez works, not what its guide says.
+(define (library-loading-self-test)
+  (let ([dir (temporary-directory)] [text "(library (cz-self-test loaded) (export x) (import (chezscheme)) (define x 'loaded))\n"])
+    (dynamic-wind
+      void
+      (lambda ()
+        (guard (c [#t (format "the self-test raised: ~a" (printed-condition c))])
+          (write-text-file! (join-path dir "cz-self-test/loaded.sls") text)
+          (let ([value (with-dependency-loading (make-worker-settings dir (list dir) '(".sls") '() #t #f '() '())
+                         (lambda (src name) (void)) (lambda (p) (void)) (lambda (name) (void))
+                         (lambda () (eval '(let () (import (cz-self-test loaded)) x) (scheme-environment))))])
+            (if (eq? value 'loaded) 'ok (format "the imported library gave ~s" value)))))
+      (lambda () (delete-tree! dir)))))
+
 (define (adapter-self-test saved-parameters)
   (guard (c [#t (set! adapter-shapes #f) (format "the self-test raised: ~a" (printed-condition c))])
     (run-adapter-self-test saved-parameters)))
 
 (define (fixture-request dir name kind)
   (let ([path (join-path dir name)] [text (cdr (assoc name (append adapter-fixture-files canonical-fixture-files)))])
-    (make-analyze-request 0 path text kind
+    (make-analyze-request 0 path text kind #f
       (let loop ([forms (read-annotated text path)] [acc '()])
         (if (null? forms)
             (reverse acc)

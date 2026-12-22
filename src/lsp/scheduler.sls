@@ -13,13 +13,13 @@
     verification-pair-comparison
     verified-file-pair verified-file-before verified-file-after verified-file-phase0-syntax
     scheduler-run-verification! scheduler-cancel-verification!
-    ;; the workers alive, for tests
-    scheduler-live-workers)
+    ;; what a test counts
+    scheduler-live-workers scheduler-analyses-sent)
   (import (chezscheme) (lsp worker) (lsp analysis) (analysis document) (analysis config)
           (analysis threads) (analysis posix) (analysis text) (lsp lint)
           (analysis project) (lsp expander) (lsp facts) (analysis reader) (lsp index)
           (analysis diagnostic) (lsp canonical)
-          (lsp state) (lsp outline))
+          (lsp state) (lsp outline) (lsp absent-paths))
 
   (define-record-type job
     (nongenerative) (sealed #t)
@@ -179,6 +179,8 @@
       (values (min (worker-limits-foreground limits) (max 1 (- slots 1))) (max 1 (- slots 1)) slots)))
 
   (define (scheduler-live-workers s) (length (live s)))
+
+  (define (scheduler-analyses-sent s) (scheduler-next-id s))
 
   (define (failing-jobs s)
     (filter (lambda (j) (pair? (job-failures j))) (vector->list (hashtable-values (scheduler-jobs s)))))
@@ -356,7 +358,7 @@
       (lambda (cancelled?)
         (and (for-all (lambda (f) (let ([now (path-stamp (car f))]) (and (file-stamp? now) (equal? (file-stamp->list now) (cdr f)))))
                       files)
-             (for-all (lambda (p) (not (path-stamp p))) absent)
+             (not (absent-paths-appeared? absent))
              (config-current? config)))))
 
   (define (decode-thunk j w result)

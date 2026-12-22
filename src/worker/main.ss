@@ -55,12 +55,13 @@
 
 (define (self-test-json outcome) (if (eq? outcome 'ok) "ok" (list (cons 'failed outcome))))
 
-(define (hello-message warning-table adapter failure)
+(define (hello-message warning-table library-loading adapter failure)
   (list (cons 'type "hello")
         (cons 'protocol protocol-version)
         (cons 'chezVersion (call-with-values scheme-version-number (lambda (a b c) (format "~a.~a.~a" a b c))))
         (cons 'pid (process-id))
         (cons 'warningTable (self-test-json warning-table))
+        (cons 'libraryLoading (self-test-json library-loading))
         (cons 'adapter (self-test-json adapter))
         (cons 'verification (self-test-json (or verification-failure 'ok)))
         (cons 'failure (or failure 'null))))
@@ -115,7 +116,7 @@
     (let ([what (escape-description call args)])
       (cond
         [(and (pair? phase) (eq? (car phase) 'configure))
-         (send-message! (hello-message 'ok 'ok (format "preload ~a ~a" (cdr phase) what)))]
+         (send-message! (hello-message 'ok 'ok 'ok (format "preload ~a ~a" (cdr phase) what)))]
         [(and (pair? phase) (eq? (car phase) 'analyze))
          (send-message! (failed-result (cdr phase) (format "the analysed code ~a" what)))]))
     (exit-immediately status)))
@@ -137,7 +138,7 @@
       (set! phase (cons 'configure file))
       (guard (c [#t
                  (post-pending-output!)
-                 (send-message! (hello-message 'ok 'ok (format "preload ~a failed: ~a" file (printed-condition c))))
+                 (send-message! (hello-message 'ok 'ok 'ok (format "preload ~a failed: ~a" file (printed-condition c))))
                  (exit-immediately exit-status-after-reset)])
         (with-worker-handlers
           (lambda ()
@@ -177,8 +178,8 @@
       (let ([settings (mailbox-take! requests)])
         (load-preload! settings)
         (let* ([saved (save-compiler-parameters)] [warning-table (warning-table-self-test saved)]
-               [adapter (adapter-self-test saved)] [fingerprint (process-fingerprint)])
-          (send-message! (hello-message warning-table adapter #f))
+               [library-loading (library-loading-self-test)] [adapter (adapter-self-test saved)] [fingerprint (process-fingerprint)])
+          (send-message! (hello-message warning-table library-loading adapter #f))
           (let loop ()
             (let ([request (mailbox-take! requests)])
               (set! phase (cons 'analyze (analyze-request-id request)))
@@ -249,6 +250,8 @@
         (message-field m 'path string?)
         text
         (message-field m 'kind (lambda (k) (member k '("library" "program" "script"))))
+        (let ([name (message-field m 'language (lambda (x) (or (eq? x 'null) (string-list? x))))])
+          (and (vector? name) (map string->symbol (vector->list name))))
         forms
         (if (assq 'overlays m)
             (map (lambda (o) (cons (vector-ref o 0) (vector-ref o 1)))
@@ -299,6 +302,9 @@
       [(and (string=? (car arguments) "--directory") (pair? (cdr arguments)) (path-absolute? (cadr arguments)))
        (set! worker-directory (cadr arguments))
        (loop (cddr arguments) memory expander)]
+      [(string=? (car arguments) "--test-uninstalled-libraries")
+       (set! install-library! (lambda (src found) (void)))
+       (loop (cdr arguments) memory expander)]
       [(string=? (car arguments) "--test-doctored-shapes")
        (set! expected-shapes (doctored-shapes expected-shapes))
        (loop (cdr arguments) memory expander)]

@@ -181,9 +181,18 @@
                               (library-header-exports header)))
           '())))
 
+  ;; A language decides what a library in it exports, and may do so under
+  ;; other names, so nothing in the text tells.
+  (define (exports-in-text? input)
+    (let ([c (lint-input-cst input)])
+      (or (eq? (lint-input-kind input) 'program)
+          (not (cst-language-line c))
+          (let-values ([(header specs) (cst-file-header c)]) (and header #t)))))
+
   (define (unused-definition-findings input)
     (if (and (memq (lint-input-kind input) '(library program))
              (lint-input-facts input)
+             (exports-in-text? input)
              (not (exports-identifier-maker? input)))
         (let* ([c (lint-input-cst input)] [exported (exported-names c)] [positions (name-position-starts c)])
           (binder-findings input 'unused-definition
@@ -391,7 +400,7 @@
       (lint-rule unused-definition
         (category correctness) (source expansion) (default-severity warning) (enabled #t) (suppressible #t)
         (summary "A definition of a library or a program is never used and not exported.")
-        (rationale "Nothing can reach it; a definition made for its effect, one a macro made, and one the library exports are not reported. Scripts are not checked, because files that load them use their definitions.")
+        (rationale "Nothing can reach it; a definition made for its effect, one a macro made, and one the library exports are not reported. Scripts are not checked, because files that load them use their definitions, nor is a library in a language that gives it its exports.")
         (bad-example "(library (a) (export f) (import (chezscheme)) (define (hex x) x) (define (f) 1))")
         (good-example "(library (a) (export f) (import (chezscheme)) (define (f) 1))")
         (check unused-definition-findings))
@@ -440,7 +449,7 @@
       (lint-rule unused-macro
         (category suspicious) (source expansion) (default-severity warning) (enabled #t) (suppressible #t)
         (summary "A macro is defined but its name appears nowhere else.")
-        (rationale "A define-syntax whose name no other token of the file, of a file it includes, or of its export clause mentions is never used. The definition-forms and syntax-binding-forms of .cz say which forms define a macro. Scripts are not checked, because files that load them use their macros.")
+        (rationale "A define-syntax whose name no other token of the file, of a file it includes, or of its export clause mentions is never used. The definition-forms and syntax-binding-forms of .cz say which forms define a macro. Scripts are not checked, because files that load them use their macros, nor is a library in a language that gives it its exports.")
         (bad-example "(library (a) (export f) (import (chezscheme)) (define-syntax swap! (syntax-rules () [(_ a b) (let ([t a]) (set! a b) (set! b t))])) (define (f) 1))")
         (good-example "(library (a) (export f) (import (chezscheme)) (define (f) 1))")
         (check unused-macro-findings))
