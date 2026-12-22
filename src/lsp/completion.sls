@@ -1,7 +1,7 @@
 (library (lsp completion)
   (export completion)
   (import (chezscheme) (analysis text) (analysis reader) (lsp facts) (lsp docs)
-          (lsp analysis) (analysis project) (lsp protocol) (lsp state))
+          (lsp analysis) (analysis project) (lsp protocol) (lsp state) (lsp names))
 
   (define-enumeration item-kind (function variable keyword module) item-kind-set)
 
@@ -19,12 +19,6 @@
       (let loop ([i 0])
         (and (fx<= (fx+ i 6) n)
              (or (string=? (substring category i (fx+ i 6)) "syntax") (loop (fx+ i 1)))))))
-
-  (define (completion-analysis entry c)
-    (let ([good (snapshot-entry-good-analysis entry)] [repaired (snapshot-entry-repaired-analysis entry)])
-      (if (and repaired (snapshot-entry-repaired-map entry) (fx> (vector-length (cst-diagnostics c)) 0))
-          (values repaired (snapshot-entry-repaired-map entry))
-          (values good (snapshot-entry-good-map entry)))))
 
   ;; Scopes are approximate, and in a repaired copy a scope ends in the
   ;; closers inserted at its end, so each end is mapped alone, an end inside
@@ -76,7 +70,7 @@
                 (hashtable-set! seen label #t)
                 (set! items (cons (item label kind detail start offset t encoding) items))))
             (when (eq? (cursor-context-region context) 'code)
-              (let-values ([(a m) (completion-analysis entry c)])
+              (let-values ([(a m) (latest-analysis entry c)])
                 (when (and a m (analysis-facts a))
                   (let ([f (analysis-facts a)])
                     (for-each
@@ -92,17 +86,23 @@
                           (add! (keyword-binder-name b)
                             (if (eq? (keyword-binder-kind b) 'module) (item-kind module) (item-kind keyword)) #f)))
                       (facts-keyword-binders f))
-                    (for-each
-                      (lambda (e)
-                        (let ([d (and (environment-name-library e)
-                                      (documentation-for (environment-name-library e) (environment-name-name e)))])
-                          (add! (environment-name-name e)
-                            (cond
-                              [(not d) (item-kind variable)]
-                              [(syntax-category? (documentation-category d)) (item-kind keyword)]
-                              [else (item-kind function)])
-                            (and d (pair? (documentation-forms d)) (car (documentation-forms d))))))
-                      (facts-environment-names f)))))
+                    (let* ([scope (names-in-scope entry c)]
+                           [bound? (names-bound-in-text f scope c (cursor-context-open-lists context))])
+                      (for-each
+                        (lambda (n)
+                          (let ([name (scope-name-name n)] [d (scope-name-documentation n)] [parameters (scope-name-parameters n)])
+                            (when (string-prefix? prefix name)
+                              (if (bound? name)
+                                  (add! name (item-kind variable) #f)
+                                  (add! name
+                                    (cond
+                                      [(or (scope-name-keyword? n) (and d (syntax-category? (documentation-category d))))
+                                       (item-kind keyword)]
+                                      [(or parameters d) (item-kind function)]
+                                      [else (item-kind variable)])
+                                    (or (signature-detail name parameters)
+                                        (and d (pair? (documentation-forms d)) (car (documentation-forms d)))))))))
+                        scope)))))
               (when (and (in-import-spec? c offset) (document-layout doc))
                 (for-each
                   (lambda (lf)

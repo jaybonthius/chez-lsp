@@ -24,6 +24,8 @@
     library-import? library-import-library library-import-path library-import-spec-start library-import-spec-end
     library-import-names
     environment-name? environment-name-name environment-name-library
+    facts-imported-names imported-names-library imported-names-names
+    imported-name-name imported-name-keyword? imported-name-parameters
     &bad-facts make-bad-facts bad-facts?)
   (import (chezscheme) (analysis text) (analysis reader))
 
@@ -73,10 +75,13 @@
 
   (define-record-type environment-name (nongenerative) (sealed #t) (fields name library))
 
+  (define-record-type imported-names (nongenerative) (sealed #t) (fields library names))
+  (define-record-type imported-name (nongenerative) (sealed #t) (fields name keyword? parameters))
+
   (define-record-type facts
     (nongenerative) (sealed #t)
     (fields path text-hash library-name completed-forms binders keyword-binders references assignments calls
-            imports environment-names macro-navigation at by-id file-texts))
+            imports environment-names imported-names macro-navigation at by-id file-texts))
 
   (define (facts-binder f id) (hashtable-ref (facts-by-id f) id #f))
 
@@ -315,6 +320,13 @@
                  (make-environment-name (vector-ref e 0)
                    (and (vector? (vector-ref e 1)) (map string->symbol (string-list (vector-ref e 1))))))
                (vector-of (json-ref json 'environment) "environment names"))
+          (map (lambda (i)
+                 (make-imported-names (and (vector? (vector-ref i 0)) (map string->symbol (string-list (vector-ref i 0))))
+                   (map (lambda (n)
+                          (make-imported-name (vector-ref n 0) (string=? (vector-ref n 1) "keyword")
+                            (decode-signature (vector-ref n 2))))
+                        (vector->list (vector-ref i 1)))))
+               (vector-of (json-ref json 'importedNames) "imported names"))
           macro at by-id
           (map (lambda (i) (cons (vector-ref (vector-ref files i) 0) (vector-ref (vector-ref files i) 2)))
                (iota (vector-length files))))))))

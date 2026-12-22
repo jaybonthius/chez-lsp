@@ -1,6 +1,6 @@
 (define-record-type analyze-request
   (nongenerative) (sealed #t)
-  (fields id path text kind language forms overlays verify? rename))
+  (fields id path text kind language forms overlays verify? rename imported-names?))
 
 ;; language is #f for a file in no language, and otherwise the name of the
 ;; library its path makes it, empty when that is none.
@@ -274,7 +274,8 @@
 
 (define-record-type run-outcome
   (nongenerative) (sealed #t)
-  (fields request captures log annotations library-name completed-forms leftover environment-names import-entries))
+  (fields request captures log annotations library-name completed-forms leftover environment-names import-entries
+          imported-bindings))
 
 (define adapter-shapes #f)
 
@@ -485,6 +486,7 @@
 
 (define environment-top-ribcage (record-field-accessor shared-environment 'env 'top-ribcage))
 (define top-ribcage-key (record-field-accessor (environment-top-ribcage shared-environment) 'top-ribcage 'key))
+(define (environment-token environment) (top-ribcage-key (environment-top-ribcage environment)))
 
 (define (interaction-environment-for kind)
   (if (string=? kind "script")
@@ -493,7 +495,7 @@
 
 (define (release-interaction-environment! kind environment)
   (when (string=? kind "script")
-    (let ([token (top-ribcage-key (environment-top-ribcage environment))])
+    (let ([token (environment-token environment)])
       (for-each (lambda (s) (#%$sremprop s token)) (oblist)))))
 
 (define (request-language-library request)
@@ -538,7 +540,8 @@
          [script-environment (and (string=? kind "script") environment)]
          [captures '()]
          [environment-names '()]
-         [import-entries '()])
+         [import-entries '()]
+         [imported '()])
     ;; A program is one unit of all its forms.
     (define (unit-compiled! indices ok?)
       (let ([n (if log ((expansion-log-end-of-unit! log)) 0)])
@@ -624,6 +627,9 @@
                       (set! import-entries
                         (append (import-entries-of kind (map cdr units))
                                 (if (analyze-request-language request) (language-entries (analyze-request-text request)) '())))
+                      (when (analyze-request-imported-names? request)
+                        (set! imported
+                          (imported-bindings kind (map cdr units) own-forms (worker-settings-documented-libraries settings))))
                       (set! environment-names
                         (guard (c [(serious-condition? c) '()])
                           (analysis-environment-names kind (map cdr units) script-environment
@@ -632,7 +638,7 @@
             (set-timer 0)
             (current-directory directory)))))
     (make-run-outcome request captures log (or own-forms (map cdr units)) library-name (reverse completed) leftover
-      environment-names import-entries)))
+      environment-names import-entries imported)))
 
 ;; Chez opens a path that starts with ./ or ../, or one the library search
 ;; found in a relative library directory that project code set, relative to
@@ -706,6 +712,16 @@
     (list->vector
       (map (lambda (i) (let ([f (vector-ref forms i)]) (vector (form-span-start f) (form-span-end f)))) indices))))
 
+(define (imported-names-json import)
+  (vector (if (car import) (list->vector (map symbol->string (car import))) 'null)
+    (list->vector
+      (map (lambda (b)
+             (let ([variable (hashtable-ref variable-definitions (cdr b) #f)])
+               (vector (car b)
+                 (if (and (not variable) (keyword-definition-of (cdr b))) "keyword" "variable")
+                 (signature-json (and variable (definition-parameters variable))))))
+           (cdr import)))))
+
 (define (facts-json outcome file-list files)
   (let ([extra '()] [by-path (make-hashtable string-hash string=?)])
     (define (file-index source)
@@ -763,7 +779,9 @@
                     (list->vector
                       (map (lambda (e)
                              (vector (car e) (if (cdr e) (list->vector (map symbol->string (cdr e))) 'null)))
-                           (run-outcome-environment-names outcome))))))
+                           (run-outcome-environment-names outcome))))
+                  (cons 'importedNames
+                    (list->vector (map imported-names-json (run-outcome-imported-bindings outcome))))))
           (reverse extra)
           (collected-unresolved-labels c)
           (collected-unknown-records c)
@@ -927,7 +945,7 @@
             (reverse acc)
             (let ([s (annotation-source (car forms))])
               (loop (cdr forms) (cons (make-form-span (source-object-bfp s) (source-object-efp s) #t #f) acc)))))
-      '() #f #f)))
+      '() #f #f #f)))
 
 (define (fixture-outcome request settings saved-parameters)
   (let* ([text (analyze-request-text request)]

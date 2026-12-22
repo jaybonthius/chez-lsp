@@ -1,8 +1,7 @@
 (library (lsp signature)
   (export signature-help)
   (import (chezscheme) (analysis reader) (lsp facts) (lsp docs)
-          (lsp analysis) (lsp protocol) (lsp state)
-          (lsp located))
+          (lsp protocol) (lsp state) (lsp located) (lsp names))
 
   (define-record-type signature
     (nongenerative) (sealed #t)
@@ -46,21 +45,33 @@
 
   (define (datum-end x) (if (token? x) (token-end x) (node-end x)))
 
-  (define (documented-signatures entry name)
-    (let* ([a (snapshot-entry-good-analysis entry)] [f (and a (analysis-facts a))]
-           [e (and f (find (lambda (e) (string=? (environment-name-name e) name)) (facts-environment-names f)))]
-           [d (and e (environment-name-library e) (documentation-for (environment-name-library e) name))])
-      (if d
-          (map (lambda (s) (make-signature (form-signature-form s) (form-signature-parameters s) (form-signature-rest? s)))
-               (filter (lambda (s) (string=? (form-signature-head s) name)) (documentation-signatures d)))
-          '())))
+  (define (documented-signatures d name)
+    (map (lambda (s) (make-signature (form-signature-form s) (form-signature-parameters s) (form-signature-rest? s)))
+         (filter (lambda (s) (string=? (form-signature-head s) name)) (documentation-signatures d))))
 
-  (define (head-signatures snap entry c head)
+  (define (description-signatures name parameters documentation)
+    (cond
+      [parameters (map (lambda (cl) (clause-signature name cl)) parameters)]
+      [documentation (documented-signatures documentation name)]
+      [else '()]))
+
+  (define (head-signatures snap entry c head lists)
     (let* ([facts (cursor-facts entry head)] [target (and (pair? facts) (fact-target (car facts)))] [name (symbol-token-name c head)])
-      (if (symbol? target)
-          (documented-signatures entry name)
+      (define (in-scope)
+        (let ([n (find (lambda (n) (string=? (scope-name-name n) name)) (names-in-scope entry c))])
+          (if n (description-signatures name (scope-name-parameters n) (scope-name-documentation n)) '())))
+      (cond
+        [(not target)
+         (let-values ([(parameters documentation) (called-name-description entry c head lists)])
+           (description-signatures name parameters documentation))]
+        [(symbol? target) (in-scope)]
+        [else
           (let-values ([(parameters documentation) (target-description snap target)])
-            (map (lambda (cl) (clause-signature name cl)) (or parameters '()))))))
+            ;; The library may not be indexed yet. A definition in no
+            ;; library is a script's own, which no import describes.
+            (if (or parameters (not (definition-key? target)) (not (definition-key-library target)))
+                (description-signatures name parameters #f)
+                (in-scope)))])))
 
   (define (signature-help snap uri offset)
     (let ([entry (snapshot-entry-for snap uri)])
@@ -80,7 +91,7 @@
                                    [(fx<= offset (datum-end (car as))) i]
                                    [else (loop (cdr as) (fx+ i 1))]))]
                        [count (fxmax (length arguments) (fx+ active 1))]
-                       [signatures (head-signatures snap entry c head)])
+                       [signatures (head-signatures snap entry c head lists)])
                   (if (null? signatures)
                       'null
                       (let ([offsets? (client-label-offset-support? (snapshot-capabilities snap))]

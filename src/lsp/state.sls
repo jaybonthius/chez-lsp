@@ -17,7 +17,7 @@
     document-entry-retain-version! document-entry-version-map document-entry-analysis-map
     document-entry-contributions document-entry-contributions-set!
     document-entry-analysable? document-entry-analysable?-set!
-    document-entry-good-analysis document-entry-good-version document-entry-install-repaired!
+    document-entry-good-analysis document-entry-names-analysis document-entry-good-version document-entry-install-repaired!
     ;; snapshots
     take-snapshot snapshot? snapshot-document snapshot-encoding snapshot-capabilities snapshot-entry-for
     snapshot-macro-refusal snapshot-open-documents snapshot-index snapshot-roots snapshot-entries-list
@@ -113,7 +113,8 @@
   ;; Read-only features answer from the last analysis that has facts, mapped
   ;; through the edits since, so versions older than both it and the
   ;; installed analysis are no longer needed. An analysis of a repaired copy
-  ;; serves completion only, until a newer good analysis arrives.
+  ;; serves completion and signature help only, until a newer good analysis
+  ;; arrives.
   (define (document-entry-install-analysis! entry version analysis)
     (document-entry-analysis-set! entry analysis)
     (document-entry-analysis-version-set! entry version)
@@ -124,6 +125,9 @@
         (document-entry-repaired-analysis-set! entry #f)
         (document-entry-repaired-version-set! entry #f)))
     (drop-old-versions! entry))
+
+  (define (document-entry-names-analysis entry)
+    (or (document-entry-good-analysis entry) (document-entry-repaired-analysis entry)))
 
   (define (document-entry-install-repaired! entry version analysis copy-map)
     (when (or (not (document-entry-good-version entry)) (> version (document-entry-good-version entry)))

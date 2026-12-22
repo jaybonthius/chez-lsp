@@ -567,7 +567,10 @@
       (scheduler-next-id-set! s (+ (scheduler-next-id s) 1))
       (job-phase-set! j 'running)
       (unless (index-job? j) ((scheduler-dispatched! s) (job-key j) doc))
-      (worker-analyze! w (analysis-request-payload (prepared-request p)) (file-changes-of j (text-hash (document-text doc)))
+      (worker-analyze! w
+        (let ([payload (analysis-request-payload (prepared-request p))])
+          (if (index-job? j) payload (cons (cons 'importedNames #t) payload)))
+        (file-changes-of j (text-hash (document-text doc)))
         (and (prepared-repaired p) repaired-timeout))))
 
   (define (paused? s project)

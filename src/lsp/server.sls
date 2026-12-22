@@ -33,7 +33,7 @@
   ;; waits for its first analysis, at most first-analysis-wait seconds.
   (define-record-type parked-request
     (nongenerative) (sealed #t)
-    (fields pending entry version answer))
+    (fields pending entry version analysed? answer))
 
   (define (parked? p) (not (pending-state p)))
 
@@ -780,13 +780,14 @@
             '()))
       (schedule-diagnostics! s entry)))
 
-  ;; An analysis of a repaired copy serves completion only: its diagnostics
-  ;; are of a text the user did not write.
+  ;; An analysis of a repaired copy serves completion and signature help
+  ;; only: its diagnostics are of a text the user did not write.
   (define (repaired-delivered! s entry doc analysis copy-map)
     (when (and (live-entry? s entry)
                (eqv? (document-generation doc) (document-generation (document-entry-document entry)))
                (analysis? analysis) (eq? (analysis-status analysis) 'complete) (analysis-facts analysis))
-      (document-entry-install-repaired! entry (document-version doc) analysis copy-map)))
+      (document-entry-install-repaired! entry (document-version doc) analysis copy-map)
+      (release-parked! s (lambda (r) (and (eq? (parked-request-entry r) entry) ((parked-request-analysed? r) entry))))))
 
   (define (request-done! s p result c)
     (when (eq? p (hashtable-ref (server-pending s) (pending-id p) #f))
@@ -1242,7 +1243,7 @@
           (let ([snap (closed-snapshot snap folders uri)])
             (if snap (answer snap cancelled?) 'null))))))
 
-  (define (answer-at-position! s id method params answer needs-facts?)
+  (define (answer-at-position! s id method params answer analysed?)
     (let-values ([(uri position) (position-request params)])
       (let ([entry (document-entry-for (server-documents s) uri)])
         (cond
@@ -1250,15 +1251,15 @@
            (submit-on-closed-file! s id method uri
              (lambda (snap cancelled?)
                (answer snap uri (offset-in (snapshot-document snap uri) (server-encoding s) position) cancelled?)))]
-          [(and needs-facts? (scheduler-semantic-refusal (server-scheduler s)) (not (document-entry-good-analysis entry)))
+          [(and (scheduler-semantic-refusal (server-scheduler s)) (not (analysed? entry)))
            (respond-error! s id (lsp-error request-failed) (scheduler-semantic-refusal (server-scheduler s)))]
-          [(and needs-facts? (not (document-entry-good-analysis entry)) (not (document-entry-out-of-sync? entry))
+          [(and (not (analysed? entry)) (not (document-entry-out-of-sync? entry))
                 (or (document-entry-analysable? entry) (not (document-config (document-entry-document entry)))))
            (let ([p (make-pending id method #f)])
              (hashtable-set! (server-pending s) id p)
              (document-entry-retain-version! entry (document-version (document-entry-document entry)))
              (server-parked-set! s
-               (cons (make-parked-request p entry (document-version (document-entry-document entry))
+               (cons (make-parked-request p entry (document-version (document-entry-document entry)) analysed?
                        (lambda (snap cancelled?)
                          (answer snap uri (offset-in (snapshot-document snap uri) (server-encoding s) position) cancelled?)))
                      (server-parked s)))
@@ -1538,19 +1539,21 @@
          [(string=? method "shutdown") (shutdown! s id)]
          [(string=? method "textDocument/codeAction") (code-action! s id params)]
          [(string=? method "textDocument/documentSymbol") (document-symbols! s id params)]
-         [(string=? method "textDocument/definition") (answer-at-position! s id method params (ignoring-cancel definition) #t)]
-         [(string=? method "textDocument/hover") (answer-at-position! s id method params (ignoring-cancel hover) #t)]
+         [(string=? method "textDocument/definition")
+          (answer-at-position! s id method params (ignoring-cancel definition) document-entry-good-analysis)]
+         [(string=? method "textDocument/hover")
+          (answer-at-position! s id method params (ignoring-cancel hover) document-entry-good-analysis)]
          [(string=? method "textDocument/signatureHelp")
-          (answer-at-position! s id method params (ignoring-cancel signature-help) #t)]
+          (answer-at-position! s id method params (ignoring-cancel signature-help) document-entry-names-analysis)]
          [(string=? method "textDocument/prepareRename")
-          (answer-at-position! s id method params (ignoring-cancel prepare-rename) #t)]
+          (answer-at-position! s id method params (ignoring-cancel prepare-rename) document-entry-good-analysis)]
          [(string=? method "textDocument/rename") (rename! s id params)]
          [(string=? method "textDocument/references")
           (let ([include-declaration? (eq? #t (json-ref (json-ref params 'context '()) 'includeDeclaration #f))])
             (begin-request-progress! s id params "Finding references")
             (answer-at-position! s id method params
               (lambda (snap uri offset cancelled?) (references snap uri offset include-declaration? cancelled?))
-              #t))]
+              document-entry-good-analysis))]
          [(string=? method "workspace/symbol")
           (let ([query (json-check string? (json-ref params 'query) "a query")] [snap (snapshot s)])
             (begin-request-progress! s id params "Finding symbols")
@@ -1558,8 +1561,9 @@
                 (respond! s id (vector))
                 (submit-request! s id method (lambda (cancelled?) (workspace-symbols snap query cancelled?)))))]
          [(string=? method "textDocument/documentHighlight")
-          (answer-at-position! s id method params (ignoring-cancel document-highlights) #t)]
-         [(string=? method "textDocument/completion") (answer-at-position! s id method params (ignoring-cancel completion) #t)]
+          (answer-at-position! s id method params (ignoring-cancel document-highlights) document-entry-good-analysis)]
+         [(string=? method "textDocument/completion")
+          (answer-at-position! s id method params (ignoring-cancel completion) document-entry-names-analysis)]
          [(string=? method "textDocument/formatting") (formatting! s id method params document-formatting)]
          [(string=? method "textDocument/rangeFormatting")
           (let ([range (json-ref params 'range)])

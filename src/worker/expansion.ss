@@ -137,7 +137,7 @@
 
 (define-record-type capture
   (nongenerative) (sealed #t)
-  (fields tree unit own?))
+  (fields tree unit own? source-form))
 
 ;; A test sets this to the expander in force before the swap, as an
 ;; initialiser that read (current-expand) would hold it, to check that the
@@ -156,9 +156,9 @@
 (define (capture-hooks document-unit walker)
   (let ([captured '()] [expand (or stale-expand (current-expand))] [evaluate (current-eval)] [owner (get-thread-id)]
         [depth 0])
-    (define (capture! tree unit own? nested?)
+    (define (capture! tree unit own? nested? source-form)
       (cond
-        [(not walker) (set! captured (cons (make-capture tree unit own?) captured))]
+        [(not walker) (set! captured (cons (make-capture tree unit own? source-form) captured))]
         [own? ((canonical-walk-tree! walker) tree nested?)]
         [else (void)]))
     (define (owner?) (fx= (get-thread-id) owner))
@@ -170,7 +170,7 @@
                             (lambda () (set! depth (fx+ depth 1)))
                             (lambda () (apply expand args))
                             (lambda () (set! depth (fx- depth 1))))])
-                (capture! tree (expansion-unit) (eq? (expansion-unit) document-unit) nested?)
+                (capture! tree (expansion-unit) (eq? (expansion-unit) document-unit) nested? #f)
                 tree))
             (apply expand args))))
     (values
@@ -187,7 +187,7 @@
                   (let ([tree (sc-expand x env #t #t)])
                     (if walker
                         ((canonical-walk-library! walker) name tree)
-                        (capture! tree unit #f #f)))))]
+                        (capture! tree unit #f #f x)))))]
              [else
               ;; Code compiled under another expander is in no captured tree.
               (when (and walker (owner?) (not (eq? (current-expand) expand-hook)))
@@ -205,7 +205,7 @@
 
 (define-record-type definition
   (nongenerative) (sealed #t)
-  (fields path library kind name ordinal name-count start end generated?))
+  (fields path library kind name ordinal name-count start end generated? parameters))
 
 ;; Labels are the keys; a library that is no longer referenced takes its
 ;; entries with it.
@@ -528,7 +528,7 @@
                     (list (vector name
                             (make-definition (or path (car unit)) (cdr unit) 'keyword name ordinal
                               (if alias? 1 (hashtable-ref counts (cons unit name) 1))
-                              start end generated?)
+                              start end generated? #f)
                             alias?))))
                 '())))
           f))
@@ -549,7 +549,7 @@
 (define (library-binders w lib)
   (let ([sh (walk-shapes w)])
     (map (lambda (p e label)
-           (let ([b (add-binder! w p 'definition (and e (init-shape sh e)) #f (and e (signature-of sh e)) #f #f)])
+           (let ([b (add-definition-binder! w p e 'definition #f)])
              (run-binder-label-set! b label)
              b))
          (node-ref sh lib 'dv*) (node-ref sh lib 'de*) (node-ref sh lib 'dl*))))
@@ -564,7 +564,7 @@
         (unless (run-binder-source b) (run-binder-origin-set! b origin))
         (let-values ([(path start end generated?) (position-of (run-binder-source b) origin)])
           (let ([d (make-definition (or path (car unit)) (cdr unit) 'variable (run-binder-name b) (car o) (cdr o)
-                     start end generated?)])
+                     start end generated? (or (run-binder-signature b) (run-binder-written-signature b)))])
             (run-binder-key-set! b d)
             (when (run-binder-label b) (hashtable-set! variable-definitions (run-binder-label b) d))))))
     binders (ordinals (map run-binder-name binders))))
@@ -615,7 +615,7 @@
                                  (and (pair? tokens) (car tokens)))])
            (let* ([origin (and (not first-token) (hashtable-ref origins (top-level-variable-label v) #f))])
              (let-values ([(path start end generated?) (position-of first-token origin)])
-               (let ([d (make-definition (or path (car unit)) #f 'variable name 0 1 start end generated?)])
+               (let ([d (make-definition (or path (car unit)) #f 'variable name 0 1 start end generated? #f)])
                  (cons (top-level-variable-label v)
                        (cons d
                          (map (lambda (token)
@@ -642,7 +642,7 @@
       (lambda (c)
         (if (capture-own? c)
             (walk-tree! w (capture-tree c))
-            (let ([scratch (new-walk sh (make-eqv-hashtable) (walk-seen-libraries w))])
+            (let ([scratch (new-walk sh (written-definitions (list (capture-source-form c))) (walk-seen-libraries w))])
               (for-each
                 (lambda (lib)
                   (unless (hashtable-contains? (walk-seen-libraries w) (node-ref sh lib 'uid))
@@ -823,12 +823,13 @@
 
 (define (json-or-null x) (if x x 'null))
 
+(define (signature-json sig)
+  (if sig
+      (list->vector (map (lambda (cl) (vector (list->vector (car cl)) (json-or-null (cdr cl)))) sig))
+      'null))
+
 (define (collected->json c file-index path-index library-name)
   (let ([ids (make-eq-hashtable)])
-    (define (signature-json sig)
-      (if sig
-          (list->vector (map (lambda (cl) (vector (list->vector (car cl)) (json-or-null (cdr cl)))) sig))
-          'null))
     (define (span-json s)
       (let ([i (and s (file-index s))])
         (and i (vector i (source-object-bfp s) (source-object-efp s)))))

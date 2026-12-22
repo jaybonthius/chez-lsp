@@ -27,11 +27,11 @@
 ;; an import set binds.
 (define documented-environments (make-hashtable equal-hash equal?))
 (define import-set-names (make-hashtable equal-hash equal?))
-(define import-spec-symbols (make-hashtable equal-hash equal?))
+(define import-set-bindings (make-hashtable equal-hash equal?))
 
 (define (forget-import-environments!)
   (hashtable-clear! import-set-names)
-  (hashtable-clear! import-spec-symbols))
+  (hashtable-clear! import-set-bindings))
 
 (define (documented-environment lib prefix)
   (let ([key (cons lib prefix)])
@@ -134,12 +134,45 @@
                     (list name spec
                       (guard (c [#t #f])
                         (and (member name (library-list))
-                             (let ([set (let ([d (strip spec)]) (if (and (pair? d) (eq? (car d) 'for)) (cadr d) d))])
-                               (or (hashtable-ref import-spec-symbols set #f)
-                                   (let ([symbols (map symbol->string (environment-symbols (environment set)))])
-                                     (hashtable-set! import-spec-symbols set symbols)
-                                     symbols)))))))))
+                             (map car (bindings-of (strip spec)))))))))
            (or specs '())))))
+
+;; The expander records a name's label under the environment's token, and a
+;; syntax object in its place when the name also has properties.
+(define (bindings-of spec)
+  (let ([set (if (and (pair? spec) (eq? (car spec) 'for)) (cadr spec) spec)])
+    (or (hashtable-ref import-set-bindings set #f)
+        (let* ([env (environment set)] [token (environment-token env)]
+               [bindings (map (lambda (s)
+                                (let ([label (#%$sgetprop s token #f)])
+                                  (cons (symbol->string s) (and (symbol? label) label))))
+                              (remp gensym? (environment-symbols env)))])
+          (hashtable-set! import-set-bindings set bindings)
+          bindings))))
+
+(define (body-import-specs forms)
+  (apply append
+    (map (lambda (form)
+           (let ([d (strip form)]) (if (and (list? d) (pair? d) (eq? (car d) 'import)) (cdr d) '())))
+         forms)))
+
+;; The names of Chez's own libraries are among the environment's, except
+;; for those a language's body imports, which the environment does not
+;; cover. An import the file does not write itself has no library here, so
+;; no edit of the file can end it.
+(define (imported-bindings kind units body documented-libraries)
+  (define (bindings specs written? skipped)
+    (filter values
+      (map (lambda (spec)
+             (let ([name (import-spec-library spec)])
+               (and name (not (member name skipped)) (member name (library-list))
+                    (guard (c [#t #f])
+                      (cons (and written? name) (bindings-of spec))))))
+           specs)))
+  (append (bindings (if body (body-import-specs body) '()) #t '())
+          (bindings (or (import-specs-of kind units) (body-import-specs units))
+            (or (not body) (and (pair? units) (memq (car units) body) #t))
+            documented-libraries)))
 
 ;; Every label a binding Chez provides denotes, found by re-exporting each
 ;; built-in library's names from a probe library: export specs are

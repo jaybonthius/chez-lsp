@@ -263,7 +263,8 @@
                                                (vector->list x)))))))
             '())
         verify?
-        (and verify? (decode-rename (message-field m 'rename (lambda (x) #t))))))))
+        (and verify? (decode-rename (message-field m 'rename (lambda (x) #t))))
+        (and (assq 'importedNames m) (message-field m 'importedNames boolean?))))))
 
 ;; The message thread only reads, so a preload or an analysis that never
 ;; returns cannot stop it from seeing the end of its channel. The server's
