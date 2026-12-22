@@ -15,6 +15,7 @@
 (include "worker/dependencies.ss")
 (include "worker/languages.ss")
 (include "worker/recorder.ss")
+(include "worker/written-definitions.ss")
 (include "worker/expansion.ss")
 (include "worker/canonical.ss")
 (include "worker/environment.ss")

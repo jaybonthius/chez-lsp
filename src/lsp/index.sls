@@ -6,8 +6,8 @@
     file-summary-definitions file-summary-references file-summary-accounted file-summary-imports
     file-summary-includes file-summary-dependencies file-summary-errors file-summary-syntactic
     summary-definition? summary-definition-name summary-definition-key summary-definition-role
-    summary-definition-signature summary-definition-start summary-definition-end summary-definition-generated?
-    summary-definition-listed?
+    summary-definition-parameters summary-definition-documentation summary-definition-start
+    summary-definition-end summary-definition-generated? summary-definition-listed?
     summary-reference? summary-reference-start summary-reference-end summary-reference-target
     local-target? local-target-path local-target-start local-target-name
     syntactic-definition? make-syntactic-definition syntactic-definition-name syntactic-definition-kind
@@ -24,7 +24,7 @@
 
   (define-record-type summary-definition
     (nongenerative) (sealed #t)
-    (fields name key role signature start end generated? listed?))
+    (fields name key role parameters documentation start end generated? listed?))
 
   ;; A local binding is known across two analyses of one text by its
   ;; token, as its id is fresh in every run.
@@ -91,7 +91,8 @@
                    (and (memq (binder-role b) '(definition top-level)) (string=? (binder-path b) file)
                         (let ([o (binder-origin b)])
                           (and (or (binder-start b) o)
-                               (make-summary-definition (binder-name b) (binder-key b) (binder-role b) (binder-signature b)
+                               (make-summary-definition (binder-name b) (binder-key b) (binder-role b)
+                                 (binder-parameters b) (binder-documentation b)
                                  (or (binder-start b) (origin-start o)) (or (binder-end b) (origin-end o))
                                  (not (binder-start b))
                                  (or (binder-start b) (referenced? b (binder-key b)) (member (binder-name b) exported)))))))
@@ -101,7 +102,7 @@
                         (let ([o (keyword-binder-origin b)])
                           (and (or (keyword-binder-start b) o)
                                (make-summary-definition (keyword-binder-name b) (keyword-binder-key b)
-                                 (keyword-binder-kind b) #f
+                                 (keyword-binder-kind b) #f #f
                                  (or (keyword-binder-start b) (origin-start o)) (or (keyword-binder-end b) (origin-end o))
                                  (not (keyword-binder-start b))
                                  (or (keyword-binder-start b) (referenced? b (keyword-binder-key b))

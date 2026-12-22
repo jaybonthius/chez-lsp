@@ -193,6 +193,59 @@
       (check (contains? "(f n)" format)))
     (check (contains? (project-file p "lib/shapes.sls") (hover-text c uri text "lib shapes))" 2)))))
 
+(define forms-library
+  "(library (lib forms)
+  (export four five make-made fenced)
+  (import (chezscheme))
+  (define-syntax define-made (syntax-rules () [(_ name documentation e ...) (define name (list documentation e ...))]))
+
+  ;; Fits.
+  (define-made four
+    \"Its *text*.\"
+      'deeper
+\t'tab)
+
+  (define (five a)
+    \"Its *documentation*.\"
+    (let ([b a])
+      (list a
+        b)))
+  (define-made fenced \"
+```` a fence\")
+  (define-record-type made
+    (fields
+      a
+      b)))
+")
+
+(test "hover shows a form of four lines whole and without its indentation, a longer one by its first line, and documentation once"
+  (for-each
+    (lambda (capabilities documentation fenced)
+      (let* ([p (make-project "navigation-forms"
+                  (list (cons ".cz" "(root)\n") (cons "lib/forms.sls" forms-library)
+                        (cons "main.sps" "(import (chezscheme) (lib forms))\n(display (list four five make-made fenced))\n")))]
+             [c (start-server)])
+        (initialize! c capabilities (list (path->uri (project-root p))))
+        (let* ([uri (path->uri (project-file p "main.sps"))] [text (read-file (project-file p "main.sps"))])
+          (define (shown? parts hovered) (contains? (format "~{~a~^\n~}" parts) hovered))
+          (open-document! c uri 1 text)
+          (sync c)
+          (check (shown? fenced (hover-text c uri text "fenced))" 1)))
+          (let ([four (hover-text c uri text "four five" 1)])
+            (check (shown? '("(define-made four" "  \"Its *text*.\"" "    'deeper" "\t'tab)") four))
+            (check (contains? "Fits." four)))
+          (let ([five (hover-text c uri text "five make" 1)])
+            (check (contains? "(five a)" five))
+            (check (contains? "(define (five a) ..." five))
+            (check (contains? documentation five)))
+          (check (shown? '("(define-record-type made" "  (fields" "    a" "    b))") (hover-text c uri text "make-made fenced" 1))))
+        (stop-server! c)
+        (remove-project! p)))
+    '(() ((textDocument (hover (contentFormat . #("markdown" "plaintext"))))))
+    '("\nIts *documentation*.\n" "\nIts \\*documentation\\*.\n")
+    '(("(define-made fenced \"" "```` a fence\")")
+      ("`````scheme" "(define-made fenced \"" "```` a fence\")" "`````"))))
+
 (test "hover links a binding Chez documents to its entry in the user's guide"
   (let* ([p (make-project "navigation-csug"
              (list (cons ".cz" "(root)\n")

@@ -10,11 +10,11 @@
     (nongenerative) (sealed #t)
     (fields name kind path library start end))
 
-  (define (definition-kind role signature)
+  (define (definition-kind role parameters)
     (case role
       [(module) 'module]
       [(macro) 'constant]
-      [else (if signature 'function 'variable)]))
+      [else (if parameters 'function 'variable)]))
 
   (define (string-search s part)
     (let ([n (string-length s)] [m (string-length part)])
@@ -50,7 +50,7 @@
         (map (lambda (d)
                (and (summary-definition-listed? d)
                     (make-candidate (summary-definition-name d)
-                      (definition-kind (summary-definition-role d) (summary-definition-signature d))
+                      (definition-kind (summary-definition-role d) (summary-definition-parameters d))
                       (file-summary-path s) (file-summary-library s)
                       (summary-definition-start d) (summary-definition-end d))))
              (file-summary-definitions s)))
@@ -66,7 +66,7 @@
                                   (and (memq (binder-role b) '(definition top-level)) (binder-start b)
                                        (string=? (binder-path b) path)
                                        (let ([span (current-span entry (binder-start b) (binder-end b))])
-                                         (and span (make-candidate (binder-name b) (definition-kind 'definition (binder-signature b))
+                                         (and span (make-candidate (binder-name b) (definition-kind 'definition (binder-parameters b))
                                                      path library (car span) (cdr span))))))
                                 (facts-binders f))
                            (map (lambda (b)

@@ -50,6 +50,15 @@
 (define (hover-text c uri text needle k)
   (field (at-position c uri text "textDocument/hover" needle k) 'contents 'value))
 
+(define (lines . strings) (format "~{~a~^\n~}" strings))
+
+(define (signatures c uri text needle k)
+  (let ([help (at-position c uri text "textDocument/signatureHelp" needle k)])
+    (if (pair? help)
+        (list (map (lambda (s) (field s 'label)) (vector->list (field help 'signatures)))
+              (field help 'activeSignature) (field help 'activeParameter))
+        help)))
+
 (define (references c uri text needle k)
   (at-position c uri text "textDocument/references" needle k (list 'context (cons 'includeDeclaration #t))))
 
@@ -207,9 +216,11 @@
         (check-equal? '(3 9) (list (field (vector-ref found 0) 'range 'start 'line) (field (vector-ref found 0) 'range 'start 'character))))
       (check-equal? 'unpublished (messages c (path->uri (project-file p "src/splicing.sls")))))))
 
+(define (completion-items c uri text needle k)
+  (vector->list (field (at-position c uri text "textDocument/completion" needle k) 'items)))
+
 (define (completion-labels c uri text needle k)
-  (map (lambda (i) (field i 'label))
-       (vector->list (field (at-position c uri text "textDocument/completion" needle k) 'items))))
+  (map (lambda (i) (field i 'label)) (completion-items c uri text needle k)))
 
 (test "completion in a file in a language offers what the language gives it, and nothing of what surrounds it"
   (with-server (c p "languages-completion"
@@ -218,6 +229,68 @@
     (let-values ([(uri text) (open! c p "src/lines.sls")])
       (sync c)
       (check-equal? '("doc" "line" "lines-begin") (list-sort string<? (completion-labels c uri text "mine" 0))))))
+
+(define (workspace-symbol c name)
+  (let ([s (find (lambda (s) (equal? (field s 'name) name))
+                 (vector->list (response-result (request c "workspace/symbol" (list (cons 'query name))))))])
+    (list (field s 'name) (field s 'kind))))
+
+(define (without-root p s)
+  (let* ([root (project-root p)] [n (string-length root)])
+    (let loop ([i 0])
+      (cond
+        [(> (+ i n) (string-length s)) s]
+        [(string=? (substring s i (+ i n)) root)
+         (string-append (substring s 0 i) "ROOT" (substring s (+ i n) (string-length s)))]
+        [else (loop (+ i 1))]))))
+
+(test "a procedure a language wraps shows its parameters and documentation in its file and in one that imports it"
+  (with-server (c p "languages-wrapped" wrapping-project)
+    (let-values ([(uri text) (open! c p "src/user.sls")])
+      (define (hover needle) (without-root p (hover-text c uri text needle 1)))
+      (sync c)
+      (check-equal? '() (messages c uri))
+      (check-equal?
+        (lines "(insert! buffer position . contents)" "" "variable in (text)" ""
+          "(define (insert! buffer position . contents) ..." "" "Leaves the point where it was." ""
+          "Puts the contents at the position." "" "defined at ROOT/src/text.sls:3")
+        (hover "insert!"))
+      (check-equal?
+        (lines "(go buffer)" "(go buffer count)" "" "variable in (text)" ""
+          "(define (go buffer [count 1])" "  \"Moves by count.\"" "  (list buffer count))" "" "defined at ROOT/src/text.sls:10")
+        (hover "go b 2"))
+      (check-equal?
+        (lines "limit" "" "variable in (text)" "" "(define limit (max 1 2))" "" "defined at ROOT/src/text.sls:16")
+        (hover "limit"))
+      (check-equal?
+        (lines "index" "" "variable in (text)" "" "(define-task (index files emit) (for-each emit files))" ""
+          "defined at ROOT/src/text.sls:20")
+        (hover "index"))
+      (check-equal? '(("(insert! buffer position . contents)") 0 1) (signatures c uri text "(insert! b 0" 12))
+      (check-equal? '(("(go buffer)" "(go buffer count)") 1 1) (signatures c uri text "(go b 2" 7))
+      (check-equal? '(("(pick a)" "(pick a b)") 1 1) (signatures c uri text "(pick 1 2" 9))
+      (check-equal? 'null (signatures c uri text "(index '() b" 11)))
+    (let-values ([(uri text) (open! c p "src/text.sls")])
+      (sync c)
+      (check-equal?
+        (lines "(insert! buffer position . contents)" "" "definition in (text)" ""
+          "(define (insert! buffer position . contents) ..." "" "Leaves the point where it was." ""
+          "Puts the contents at the position." "" "defined at ROOT/src/text.sls:3")
+        (without-root p (hover-text c uri text "insert! b 0" 1)))
+      (check-equal? '(("(insert! buffer position . contents)") 0 0) (signatures c uri text "(insert! b 0" 9))
+      (let ([items (completion-items c uri text "insert! b 0" 0)])
+        (check-equal? '((3 "(insert! buffer position . contents)") (3 "(go buffer) | (go buffer count)") (3 "(save path)") (6 #f) (6 #f))
+          (map (lambda (name)
+                 (let ([i (find (lambda (i) (equal? (field i 'label) name)) items)]) (list (field i 'kind) (field i 'detail))))
+               '("insert!" "go" "save" "limit" "index"))))
+      (check-equal? '(("insert!" 12) ("go" 12) ("pick" 12) ("limit" 13) ("save" 12) ("index" 13) ("local-use" 12))
+        (map (lambda (s) (list (field s 'name) (field s 'kind)))
+             (vector->list (response-result
+                             (request c "textDocument/documentSymbol" (list (cons 'textDocument (list (cons 'uri uri)))))))))
+      (check-equal? '("insert!" 12) (workspace-symbol c "insert!"))
+      (close-document! c uri)
+      (sync c)
+      (check-equal? '("insert!" 12) (workspace-symbol c "insert!")))))
 
 (test "a language changed on disk is read again"
   (with-server (c p "languages-changed" prefixed-project)

@@ -4,10 +4,10 @@
           (lsp analysis) (analysis project) (lsp index)
           (lsp protocol) (lsp state) (lsp located))
 
-  (define (signature-lines name signature)
+  (define (signature-lines name parameters)
     (map (lambda (clause)
            (format "(~a~{ ~a~}~a)" name (car clause) (if (cdr clause) (format " . ~a" (cdr clause)) "")))
-         signature))
+         parameters))
 
   (define (leading-comments c start)
     (let* ([tokens (cst-tokens c)]
@@ -38,35 +38,57 @@
     (let loop ([n (string-length s)])
       (if (and (fx> n 0) (char-whitespace? (string-ref s (fx- n 1)))) (loop (fx- n 1)) (substring s 0 n))))
 
-  (define (first-line t start end)
-    (let ([s (text-substring t start end)])
-      (let loop ([i 0])
-        (cond
-          [(fx= i (string-length s)) s]
-          [(memv (string-ref s i) '(#\newline #\return)) (string-append (substring s 0 i) " ...")]
-          [else (loop (fx+ i 1))]))))
+  (define shown-form-lines 4)
+
+  (define (short-form? t start end)
+    (fx< (fx- (text-offset-line t end) (text-offset-line t start)) shown-form-lines))
+
+  (define (form-lines t start end)
+    (let* ([first (text-offset-line t start)] [column (fx- start (text-line-start t first))])
+      (define (line-text i)
+        (let* ([from (text-line-start t i)] [to (fxmin end (text-line-end t i))])
+          (let skip ([j from])
+            (if (and (fx< j to) (fx< (fx- j from) column) (char=? (string-ref (text-string t) j) #\space))
+                (skip (fx+ j 1))
+                (text-substring t j to)))))
+      (let ([first-line (text-substring t start (fxmin end (text-line-end t first)))])
+        (if (short-form? t start end)
+            (cons first-line (map (lambda (k) (line-text (fx+ first k 1))) (iota (fx- (text-offset-line t end) first))))
+            (list (string-append first-line " ..."))))))
 
   (define (line-of t offset) (fx+ 1 (text-offset-line t offset)))
 
   (define (where p)
     (format "~a:~a" (place-path p) (line-of (place-text p) (place-start p))))
 
-  (define (defining-form-start c offset)
-    (let loop ([nodes (filter (lambda (x) (and (node? x) (eq? (node-kind x) 'list) (fx< (node-start x) offset)))
-                              (reverse (cst-path-at c offset)))])
-      (cond
-        [(null? nodes) offset]
-        [(and (pair? (cdr nodes))
-              (let ([h (node-head-token (car nodes))]) (and h (fx= (token-start h) offset))))
-         (node-start (cadr nodes))]
-        [else (node-start (car nodes))])))
+  (define (defining-form p)
+    (let* ([offset (place-start p)]
+           [nodes (filter (lambda (x) (and (node? x) (eq? (node-kind x) 'list) (fx< (node-start x) offset)))
+                          (reverse (cst-path-at (place-cst p) offset)))]
+           [form (cond
+                   [(null? nodes) #f]
+                   [(and (pair? (cdr nodes))
+                         (let ([h (node-head-token (car nodes))]) (and h (fx= (token-start h) offset))))
+                    (cadr nodes)]
+                   [else (car nodes)])])
+      (if form
+          (values (node-start form) (node-end form))
+          (values offset (place-end p)))))
 
   (define (library-text library)
     (if library (format "(~{~a~^ ~})" library) "the program"))
 
+  (define (longest-backquote-run s)
+    (let loop ([i 0] [run 0] [longest 0])
+      (cond
+        [(fx= i (string-length s)) longest]
+        [(char=? (string-ref s i) #\`) (loop (fx+ i 1) (fx+ run 1) (fxmax longest (fx+ run 1)))]
+        [else (loop (fx+ i 1) 0 longest)])))
+
   (define (code-block markdown? lines)
     (if markdown?
-        (format "```scheme\n~{~a~^\n~}\n```" lines)
+        (let ([fence (make-string (fxmax 3 (fx+ 1 (fold-left fxmax 0 (map longest-backquote-run lines)))) #\`)])
+          (format "~ascheme\n~{~a~^\n~}\n~a" fence lines fence))
         (format "~{~a~^\n~}" lines)))
 
   (define (paragraphs markdown? parts)
@@ -104,14 +126,17 @@
            [e (find (lambda (e) (string=? (environment-name-name e) name)) (facts-environment-names f))])
       (and e (environment-name-library e) (documentation-for (environment-name-library e) name))))
 
-  (define (place-description markdown? p name)
-    (let* ([c (place-cst p)]
-           [form-start (defining-form-start c (place-start p))]
-           [comments (leading-comments c form-start)])
-      (paragraphs markdown?
-        (list (code-block markdown? (list (first-line (place-text p) form-start (text-length (place-text p)))))
-              (if (null? comments) #f (format "~{~a~^\n~}" comments))
-              (format "defined at ~a" (where p))))))
+  (define (documentation-paragraph markdown? documentation)
+    (and documentation (if markdown? (markdown-escaped documentation) documentation)))
+
+  (define (place-description markdown? p documentation)
+    (let-values ([(start end) (defining-form p)])
+      (let ([comments (leading-comments (place-cst p) start)])
+        (paragraphs markdown?
+          (list (code-block markdown? (form-lines (place-text p) start end))
+                (if (null? comments) #f (format "~{~a~^\n~}" comments))
+                (and (not (short-form? (place-text p) start end)) (documentation-paragraph markdown? documentation))
+                (format "defined at ~a" (where p)))))))
 
   (define (definition-hover markdown? snap entry t)
     (let* ([name (target-name t)]
@@ -124,7 +149,6 @@
                    [(binder? t) (symbol->string (binder-role t))]
                    [(local-target? t) "local"]
                    [else "variable"])]
-           [signature (and (binder? t) (binder-signature t) (signature-lines name (binder-signature t)))]
            [library (cond [(definition-key? t) (definition-key-library t)]
                           [(and (binder? t) (binder-key t)) (definition-key-library (binder-key t))]
                           [(and (keyword-binder? t) (keyword-binder-key t)) (definition-key-library (keyword-binder-key t))]
@@ -133,16 +157,18 @@
                            (and (binder? t) (not (binder-start t)))
                            (and (keyword-binder? t) (not (keyword-binder-start t))))]
            [places (target-places snap entry t)])
-      (paragraphs markdown?
-        (list (code-block markdown? (or signature (list name)))
-              (format "~a~a" kind (if library (format " in ~a" (library-text library)) ""))
-              (and (pair? places)
-                   (if generated?
-                       (let ([p (car places)])
-                         (paragraphs markdown?
-                           (list (format "made by the form at ~a:" (where p))
-                                 (code-block markdown? (list (first-line (place-text p) (place-start p) (place-end p)))))))
-                       (place-description markdown? (car places) name)))))))
+      (let-values ([(parameters documentation) (target-description snap t)])
+        (paragraphs markdown?
+          (list (code-block markdown? (if parameters (signature-lines name parameters) (list name)))
+                (format "~a~a" kind (if library (format " in ~a" (library-text library)) ""))
+                (cond
+                  [(null? places) (documentation-paragraph markdown? documentation)]
+                  [generated?
+                   (let ([p (car places)])
+                     (paragraphs markdown?
+                       (list (format "made by the form at ~a:" (where p))
+                             (code-block markdown? (form-lines (place-text p) (place-start p) (place-end p))))))]
+                  [else (place-description markdown? (car places) documentation)]))))))
 
   (define (import-hover markdown? snap entry c tok)
     (let* ([layout (document-layout (snapshot-entry-document entry))]

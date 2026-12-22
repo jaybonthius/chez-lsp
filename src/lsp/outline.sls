@@ -10,7 +10,7 @@
 
   (define-record-type outline-entry
     (nongenerative) (sealed #t)
-    (fields name kind start end name-start name-end (mutable children)))
+    (fields name (mutable kind) start end name-start name-end (mutable children)))
 
   (define (datum-start x) (if (token? x) (token-start x) (node-start x)))
   (define (datum-end x) (if (token? x) (token-end x) (node-end x)))
@@ -86,7 +86,7 @@
                                 (or (hashtable-contains? referenced b)
                                     (and (binder-key b)
                                          (exists (lambda (k) (definition-key=? k (binder-key b))) referenced-keys))))]
-                 [known? (lambda (start) (exists (lambda (e) (fx= (outline-entry-name-start e) start)) known))])
+                 [known-at (lambda (start) (find (lambda (e) (fx= (outline-entry-name-start e) start)) known))])
             (filter values
               (append
                 (map (lambda (b)
@@ -98,10 +98,13 @@
                                                   (string=? (origin-path (binder-origin b)) path))
                                              (values (origin-start (binder-origin b)) (origin-end (binder-origin b)) #t)]
                                             [else (values #f #f #f)])])
-                              (let ([span (and start (current-span entry start end))])
-                                (and span (not (and (not origin) (known? (car span))))
+                              (let* ([span (and start (current-span entry start end))]
+                                     [known-entry (and span (not origin) (known-at (car span)))])
+                                (when (and known-entry (binder-parameters b))
+                                  (outline-entry-kind-set! known-entry (symbol-kind function)))
+                                (and span (not known-entry)
                                      (make-outline-entry (binder-name b)
-                                       (if (binder-signature b) (symbol-kind function) (symbol-kind variable))
+                                       (if (binder-parameters b) (symbol-kind function) (symbol-kind variable))
                                        (car span) (cdr span) (car span) (if origin (car span) (cdr span)) '()))))))
                      (facts-binders f))
                 (map (lambda (b)
@@ -114,7 +117,7 @@
                                              (values (origin-start (keyword-binder-origin b)) (origin-end (keyword-binder-origin b)) #t)]
                                             [else (values #f #f #f)])])
                               (let ([span (and start (current-span entry start end))])
-                                (and span (not (and (not origin) (known? (car span))))
+                                (and span (not (and (not origin) (known-at (car span))))
                                      (make-outline-entry (keyword-binder-name b)
                                        (if (eq? (keyword-binder-kind b) 'module) (symbol-kind module) (symbol-kind constant))
                                        (car span) (cdr span) (car span) (if origin (car span) (cdr span)) '()))))))

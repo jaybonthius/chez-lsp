@@ -83,8 +83,8 @@
                       (lambda (b)
                         (when (and (string=? (binder-path b) (facts-path f)) (scope-contains? m b offset))
                           (add! (binder-name b)
-                            (if (binder-signature b) (item-kind function) (item-kind variable))
-                            (signature-detail (binder-name b) (binder-signature b)))))
+                            (if (binder-parameters b) (item-kind function) (item-kind variable))
+                            (signature-detail (binder-name b) (binder-parameters b)))))
                       (facts-binders f))
                     (for-each
                       (lambda (b)

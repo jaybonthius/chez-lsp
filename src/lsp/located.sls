@@ -1,7 +1,7 @@
 (library (lsp located)
   (export
     ;; the token at a cursor and the facts about it
-    cursor-symbol-token cursor-facts fact-target target=? target-name
+    cursor-symbol-token cursor-facts fact-target target=? target-name target-description
     ;; spans of the analysed text in the snapshot's version
     current-span facts-in-document
     ;; places in files
@@ -121,6 +121,25 @@
       [(local-target? t) (local-target-name t)]
       [(symbol? t) (symbol->string t)]
       [else #f]))
+
+  (define (key-description snap key)
+    (define (named? k) (and k (definition-key=? k key)))
+    (cond
+      [(exists (lambda (entry)
+                 (let* ([a (snapshot-entry-good-analysis entry)] [f (and a (analysis-facts a))])
+                   (and f (find (lambda (b) (named? (binder-key b))) (facts-binders f)))))
+               (snapshot-entries-list snap))
+       => (lambda (b) (values (binder-parameters b) (binder-documentation b)))]
+      [(let ([s (index-view-summary (snapshot-index snap) (definition-key-path key))])
+         (and s (find (lambda (d) (named? (summary-definition-key d))) (file-summary-definitions s))))
+       => (lambda (d) (values (summary-definition-parameters d) (summary-definition-documentation d)))]
+      [else (values #f #f)]))
+
+  (define (target-description snap t)
+    (cond
+      [(binder? t) (values (binder-parameters t) (binder-documentation t))]
+      [(definition-key? t) (key-description snap t)]
+      [else (values #f #f)]))
 
   (define (facts-in-document entry keep?)
     (let ([a (snapshot-entry-good-analysis entry)])

@@ -118,6 +118,22 @@
     (findings "lint-script"
       (list (cons "s.ss" "(define never 1)\n(define assigned 1)\n(set! assigned 2)\n")))))
 
+(test "a procedure that a macro wraps, and that may accept other arguments than those written, is not judged by its argument count"
+  (check-equal?
+    '("a.sls:9:43: warning: possible incorrect argument count in call (proved 1) [argument-count]")
+    (findings "lint-wrapped"
+      (list (cons "a.sls"
+                  "(library (a)
+  (export f)
+  (import (chezscheme))
+  (define (partly p) (case-lambda [(a) (lambda (b) (p a b))] [(a b) (p a b)]))
+  (define-syntax define-partial
+    (syntax-rules () [(_ (name . formals) e ...) (define name (partly (lambda formals e ...)))]))
+  (define-partial (add a b) (+ a b))
+  (define (proved a b) (+ a b))
+  (define (f) (list ((add 1) 2) (add 1 2) (proved 1))))
+")))))
+
 (test "argument-count from the facts: calls in code Chez discards, never those a macro built, a script's or an assigned callee's, or one bound to another value, and none Chez reported"
   (check-equal?
     '("a.sls:5:18: warning: incorrect argument count in call (two 1): two accepts 2 [argument-count]"

@@ -1,7 +1,7 @@
 (library (lsp signature)
   (export signature-help)
   (import (chezscheme) (analysis reader) (lsp facts) (lsp docs)
-          (lsp analysis) (lsp index) (lsp protocol) (lsp state)
+          (lsp analysis) (lsp protocol) (lsp state)
           (lsp located))
 
   (define-record-type signature
@@ -46,17 +46,6 @@
 
   (define (datum-end x) (if (token? x) (token-end x) (node-end x)))
 
-  (define (key-signature snap key)
-    (or (exists (lambda (entry)
-                  (let* ([a (snapshot-entry-good-analysis entry)] [f (and a (analysis-facts a))])
-                    (and f (exists (lambda (b) (and (binder-key b) (definition-key=? (binder-key b) key) (binder-signature b)))
-                                   (facts-binders f)))))
-                (snapshot-entries-list snap))
-        (let ([s (index-view-summary (snapshot-index snap) (definition-key-path key))])
-          (and s (exists (lambda (d) (and (summary-definition-key d) (definition-key=? (summary-definition-key d) key)
-                                          (summary-definition-signature d)))
-                         (file-summary-definitions s))))))
-
   (define (documented-signatures entry name)
     (let* ([a (snapshot-entry-good-analysis entry)] [f (and a (analysis-facts a))]
            [e (and f (find (lambda (e) (string=? (environment-name-name e) name)) (facts-environment-names f)))]
@@ -68,16 +57,10 @@
 
   (define (head-signatures snap entry c head)
     (let* ([facts (cursor-facts entry head)] [target (and (pair? facts) (fact-target (car facts)))] [name (symbol-token-name c head)])
-      (cond
-        [(and (binder? target) (binder-signature target))
-         (map (lambda (cl) (clause-signature name cl)) (binder-signature target))]
-        [(or (and (binder? target) (binder-key target)) (and (definition-key? target) target))
-         => (lambda (key)
-              (let ([sig (key-signature snap key)])
-                (if sig (map (lambda (cl) (clause-signature name cl)) sig) '())))]
-        [(or (symbol? target) (eq? target 'builtin))
-         (documented-signatures entry name)]
-        [else '()])))
+      (if (symbol? target)
+          (documented-signatures entry name)
+          (let-values ([(parameters documentation) (target-description snap target)])
+            (map (lambda (cl) (clause-signature name cl)) (or parameters '()))))))
 
   (define (signature-help snap uri offset)
     (let ([entry (snapshot-entry-for snap uri)])

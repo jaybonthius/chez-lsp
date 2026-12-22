@@ -259,7 +259,7 @@
 
 (define-record-type run-binder
   (nongenerative) (sealed #t)
-  (fields id name source role init scope signature
+  (fields id name source role init scope signature written-signature documentation
           (mutable reads) (mutable writes) (mutable label) (mutable origin) (mutable key)))
 
 (define-record-type keyword-binder
@@ -281,9 +281,12 @@
 
 (define-record-type walk
   (nongenerative) (sealed #t)
-  (fields shapes binders top-level seen-libraries
+  (fields shapes written binders top-level seen-libraries
           (mutable next-id) (mutable references) (mutable assignments) (mutable calls)
           (mutable unknown-records) (mutable unresolved-labels) (mutable libraries) (mutable imports)))
+
+(define (new-walk sh written seen-libraries)
+  (make-walk sh written (make-eq-hashtable) (make-eq-hashtable) seen-libraries 0 '() '() '() 0 0 '() '()))
 
 (define (new-id! w)
   (let ([id (walk-next-id w)]) (walk-next-id-set! w (fx+ id 1)) id))
@@ -300,11 +303,18 @@
 
 (define (binder-of w p) (hashtable-ref (walk-binders w) p #f))
 
-(define (add-binder! w p role init scope signature)
+(define (add-binder! w p role init scope signature written-signature documentation)
   (let ([b (make-run-binder (new-id! w) (prelex-name (walk-shapes w) p) (prelex-source (walk-shapes w) p)
-             role init scope signature 0 0 #f #f #f)])
+             role init scope signature written-signature documentation 0 0 #f #f #f)])
     (hashtable-set! (walk-binders w) p b)
     b))
+
+(define (add-definition-binder! w p e role scope)
+  (let* ([sh (walk-shapes w)] [form (written-definition (walk-written w) (prelex-source sh p))])
+    (let-values ([(procedure documentation) (if form (written-procedure sh form e) (values #f #f))])
+      (let ([signature (signature-of sh e)])
+        (add-binder! w p role (init-shape sh e) scope signature
+          (and (not signature) procedure (signature-of sh procedure)) documentation)))))
 
 (define (init-shape sh e)
   (case (shape-kind sh e)
@@ -377,13 +387,13 @@
             (let ([scope (or (preinfo-source sh (node-ref sh x 'preinfo)) scope)])
               (for-each
                 (lambda (cl)
-                  (for-each (lambda (p) (add-binder! w p (or role 'parameter) #f scope #f)) (node-ref sh cl 'x*))
+                  (for-each (lambda (p) (add-binder! w p (or role 'parameter) #f scope #f #f #f)) (node-ref sh cl 'x*))
                   (walk (node-ref sh cl 'body) scope #f))
                 (node-ref sh x 'cl)))]
            [(call) (walk-call x scope)]
            [(letrec letrec*)
             (let ([role (if (eq? role 'program-body) 'definition 'letrec)])
-              (for-each (lambda (p e) (add-binder! w p role (init-shape sh e) scope (signature-of sh e)))
+              (for-each (lambda (p e) (add-definition-binder! w p e role scope))
                 (node-ref sh x 'x*) (node-ref sh x 'e*))
               (for-each (lambda (e) (walk e scope #f)) (node-ref sh x 'e*))
               (walk (node-ref sh x 'body) scope #f))]
@@ -391,7 +401,7 @@
             (let ([uid (node-ref sh x 'uid)])
               (unless (hashtable-contains? (walk-seen-libraries w) uid)
                 (hashtable-set! (walk-seen-libraries w) uid #t)
-                (let ([binders (map (lambda (p e) (add-binder! w p 'definition (init-shape sh e) scope (signature-of sh e)))
+                (let ([binders (map (lambda (p e) (add-definition-binder! w p e 'definition scope))
                                     (node-ref sh x 'dv*) (node-ref sh x 'de*))])
                   (for-each (lambda (b label) (run-binder-label-set! b label)) binders (node-ref sh x 'dl*))
                   (walk-libraries-set! w (cons binders (walk-libraries w))))
@@ -539,7 +549,7 @@
 (define (library-binders w lib)
   (let ([sh (walk-shapes w)])
     (map (lambda (p e label)
-           (let ([b (add-binder! w p 'definition (and e (init-shape sh e)) #f (and e (signature-of sh e)))])
+           (let ([b (add-binder! w p 'definition (and e (init-shape sh e)) #f (and e (signature-of sh e)) #f #f)])
              (run-binder-label-set! b label)
              b))
          (node-ref sh lib 'dv*) (node-ref sh lib 'de*) (node-ref sh lib 'dl*))))
@@ -571,20 +581,12 @@
       [else acc])))
 
 (define (name-position-source annotations site)
-  (let ([target (source-key site)])
-    (define (name-of x)
-      (let ([d (annotation-expression x)])
-        (and (pair? d) (pair? (cdr d)) (annotation? (cadr d))
-             (let ([second (cadr d)])
-               (cond
-                 [(symbol? (annotation-stripped second)) (annotation-source second)]
-                 [(and (pair? (annotation-expression second)) (annotation? (car (annotation-expression second)))
-                       (symbol? (annotation-stripped (car (annotation-expression second)))))
-                  (annotation-source (car (annotation-expression second)))]
-                 [else #f])))))
+  (let ([target (source-key site)] [seen (make-eq-hashtable)])
+    (define (name-of x) (source-of-annotation (defined-name x)))
     (let search ([xs annotations])
-      (and (pair? xs)
+      (and (pair? xs) (not (hashtable-contains? seen xs))
            (or (let ([x (car xs)])
+                 (hashtable-set! seen xs #t)
                  (and (annotation? x)
                       (if (equal? (source-key (annotation-source x)) target)
                           (name-of x)
@@ -617,7 +619,7 @@
                  (cons (top-level-variable-label v)
                        (cons d
                          (map (lambda (token)
-                                (make-run-binder (new-id! w) name token 'top-level #f #f #f
+                                (make-run-binder (new-id! w) name token 'top-level #f #f #f #f #f
                                   (top-level-variable-reads v) (top-level-variable-writes v)
                                   (top-level-variable-label v) (and (not token) origin) d))
                               (if (null? tokens) (if origin (list #f) '()) tokens)))))))))
@@ -625,7 +627,7 @@
          (vector->list (hashtable-values (walk-top-level w))))))
 
 (define (collect-facts sh captures log script? document-unit annotations in-document?)
-  (let ([w (make-walk sh (make-eq-hashtable) (make-eq-hashtable) (make-eq-hashtable) 0 '() '() '() 0 0 '() '())]
+  (let ([w (new-walk sh (written-definitions annotations) (make-eq-hashtable))]
         [events (if log (distinct-events ((expansion-log-events log))) '())]
         [origins (make-eq-hashtable)]
         [unresolved 0])
@@ -640,14 +642,13 @@
       (lambda (c)
         (if (capture-own? c)
             (walk-tree! w (capture-tree c))
-            (let ([scratch (make-walk sh (make-eq-hashtable) (make-eq-hashtable) (walk-seen-libraries w) 0 '() '() '() 0 0 '() '())])
+            (let ([scratch (new-walk sh (make-eqv-hashtable) (walk-seen-libraries w))])
               (for-each
                 (lambda (lib)
                   (unless (hashtable-contains? (walk-seen-libraries w) (node-ref sh lib 'uid))
                     (hashtable-set! (walk-seen-libraries w) (node-ref sh lib 'uid) #t)
                     (register-variable-definitions! (library-binders scratch lib) (capture-unit c) origins)
-                    (walk-tree! (make-walk sh (make-eq-hashtable) (make-eq-hashtable) (make-eq-hashtable) 0 '() '() '() 0 0 '() '())
-                      lib)))
+                    (walk-tree! (new-walk sh (make-eqv-hashtable) (make-eq-hashtable)) lib)))
                 (dependency-libraries sh (capture-tree c))))))
       captures)
     (for-each (lambda (binders) (register-variable-definitions! binders document-unit origins))
@@ -824,6 +825,10 @@
 
 (define (collected->json c file-index path-index library-name)
   (let ([ids (make-eq-hashtable)])
+    (define (signature-json sig)
+      (if sig
+          (list->vector (map (lambda (cl) (vector (list->vector (car cl)) (json-or-null (cdr cl)))) sig))
+          'null))
     (define (span-json s)
       (let ([i (and s (file-index s))])
         (and i (vector i (source-object-bfp s) (source-object-efp s)))))
@@ -877,14 +882,13 @@
                        (if (and scope (eqv? (vector-ref scope 0) file)) (vector-ref scope 1) 'null)
                        (if (and scope (eqv? (vector-ref scope 0) file)) (vector-ref scope 2) 'null)
                        (if (and (not at) origin) origin 'null)
-                       (let ([sig (run-binder-signature b)])
-                         (if sig
-                             (list->vector (map (lambda (cl) (vector (list->vector (car cl)) (json-or-null (cdr cl)))) sig))
-                             'null))
+                       (signature-json (run-binder-signature b))
                        (let ([d (run-binder-key b)]) (or (and d (key-json d)) 'null))
                        (run-binder-reads b) (run-binder-writes b)
                        (and (run-binder-source b)
-                            (hashtable-contains? (collected-macro-binder-spans c) (source-key (run-binder-source b)))))))
+                            (hashtable-contains? (collected-macro-binder-spans c) (source-key (run-binder-source b))))
+                       (signature-json (run-binder-written-signature b))
+                       (json-or-null (run-binder-documentation b)))))
                  binders)))
         (cons 'keywordBinders
           (list->vector
@@ -1099,6 +1103,10 @@
   (define-syntax tmp-def (syntax-rules () [(_) (define tmp 1)]))
   (tmp-def)
   (tmp-def)
+  (define (noted procedure) procedure)
+  (define-syntax define-noted
+    (syntax-rules () [(_ (name . formals) e1 e2 ...) (define name (noted (lambda formals e1 e2 ...)))]))
+  (define-noted (wrapped first . others) \"text\" (cons first others))
   (module m1 (k1) (define k 1) (define k1 k))
   (module m2 (k2) (define k 2) (define k2 k))
   (import m1 m2)
@@ -1148,6 +1156,10 @@
       [(not (and (role? (one "f") "definition")
                  (equal? (vector-ref (one "f") 10) (vector (vector (vector "x") "rest")))))
        "f's signature is not (x . rest)"]
+      [(not (let ([b (one "wrapped")])
+              (and b (eq? (vector-ref b 10) 'null) (equal? (vector-ref b 15) (vector (vector (vector "first") "others")))
+                   (equal? (vector-ref b 16) "text"))))
+       "a procedure a macro wrapped does not have the parameters and the documentation written in its definition"]
       [(not (and (role? (one "x") "parameter") (role? (one "i") "parameter") (role? (one "loop") "letrec")
                  (role? (one "t") "let") (fx= (length (named "a")) 2)))
        "the roles of formals and local definitions are not the expected ones"]

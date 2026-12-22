@@ -82,7 +82,7 @@
              "analysis/include/text-identity.ss" "analysis/include/language-line.ss"
              "analysis/include/language-library-name.ss" "include/expander-cache.ss"
              "worker/bridge.ss" "worker/dependencies.ss" "worker/languages.ss" "worker/recorder.ss"
-             "worker/expansion.ss" "worker/canonical.ss" "worker/environment.ss" "worker/run.ss"))
+             "worker/written-definitions.ss" "worker/expansion.ss" "worker/canonical.ss" "worker/environment.ss" "worker/run.ss"))
     (define settings
       (make-worker-settings (current-directory) directories '(".chezscheme.sls" ".sls") '() #t #f '() '()))
     (define (loading thunk)

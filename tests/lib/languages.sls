@@ -1,5 +1,6 @@
 (library (languages)
-  (export chez-lang-source chez-lang-test-languages language-configuration prefixed-language prefixed-project splicing-language)
+  (export chez-lang-source chez-lang-test-languages language-configuration prefixed-language prefixed-project splicing-language
+          wrapping-project)
   (import (chezscheme))
 
   (define (chez-lang-directory)
@@ -68,6 +69,80 @@
       (define (spliced form)
         (syntax-case form () [(d (n . f) e ...) (eq? (syntax->datum #'d) 'define) #'(define-procedure (n . f) e ...)] [_ form]))
       (syntax-case x () [(_ name form ...) (with-syntax ([(form ...) (map spliced #'(form ...))]) #'(begin form ...))]))))\n")))
+
+  ;; A language that lets a definition be replaced while the program runs
+  ;; wraps each value in a call as this one does.
+  (define wrapping-language
+    (list
+      (cons "src/wrapping/lang.sls"
+            "(library (wrapping lang) (export language) (import (chezscheme) (lang reader) (lang language))
+  (define language
+    (make-s-exp-language default-readtable (read-mode chez) '((except (chezscheme) define) (wrapping)) 'wrapping-body)))\n")
+      (cons "src/wrapping.sls"
+            "(library (wrapping)
+  (export define define-command define-task wrapping-body)
+  (import (rename (chezscheme) (define chez:define)))
+  (chez:define (kept p) p)
+  (define-syntax define
+    (syntax-rules ()
+      [(_ (name a [b e]) documentation e1 e2 ...)
+       (chez:define name (kept (case-lambda [(a) (name a e)] [(a b) e1 e2 ...])))]
+      [(_ (name . formals) e1 e2 ...) (chez:define name (kept (lambda formals e1 e2 ...)))]
+      [(_ name e) (chez:define name (kept e))]))
+  (define-syntax define-command
+    (syntax-rules () [(_ (name . formals) documentation e1 e2 ...) (define (name . formals) e1 e2 ...)]))
+  (define-syntax define-task
+    (syntax-rules () [(_ (name . formals) e1 e2 ...) (chez:define name (kept '(lambda formals e1 e2 ...)))]))
+  (define-syntax wrapping-body
+    (lambda (x)
+      (chez:define (defined form)
+        (syntax-case form ()
+          [(d (name . formals) . rest) (memq (syntax->datum #'d) '(define define-command define-task)) (list #'name)]
+          [(d name e) (eq? (syntax->datum #'d) 'define) (list #'name)]
+          [_ '()]))
+      (syntax-case x ()
+        [(_ library form ...)
+         (with-syntax ([(name ...) (apply append (map defined #'(form ...)))])
+           #'(begin form ... (export name ...)))]))))\n")))
+
+  (define wrapping-project
+    (append
+      (list (language-configuration "src" (chez-lang-source)))
+      wrapping-language
+      (list
+        (cons "src/text.sls"
+              "#!wrapping
+;; Leaves the point where it was.
+(define (insert! buffer position . contents)
+  \"Puts the contents at the position.\"
+  (let ([joined (apply string-append contents)])
+    (set-box! buffer
+      (string-append (substring (unbox buffer) 0 position) joined
+        (substring (unbox buffer) position (string-length (unbox buffer)))))))
+
+(define (go buffer [count 1])
+  \"Moves by count.\"
+  (list buffer count))
+
+(define pick (case-lambda [(a) a] [(a b) b]))
+
+(define limit (max 1 2))
+
+(define-command (save path) \"Saves.\" (list path))
+
+(define-task (index files emit) (for-each emit files))
+
+(define (local-use b) (insert! b 0 \"x\"))
+")
+        (cons "src/user.sls"
+              "#!wrapping
+(import (text))
+(define (use b)
+  (insert! b 0 \"a\")
+  (go b 2)
+  (pick 1 2)
+  (list limit (index '() b)))
+"))))
 
   (define prefixed-project
     (append

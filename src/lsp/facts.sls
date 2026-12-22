@@ -8,7 +8,7 @@
     ;; binders and references
     binder? binder-id binder-name binder-path binder-start binder-end binder-role binder-init
     binder-scope-start binder-scope-end binder-origin binder-signature binder-key binder-reads binder-writes
-    binder-macro?
+    binder-macro? binder-parameters binder-documentation
     keyword-binder? keyword-binder-id keyword-binder-name keyword-binder-path keyword-binder-start
     keyword-binder-end keyword-binder-role keyword-binder-origin keyword-binder-key keyword-binder-kind
     reference? reference-path reference-start reference-end reference-target
@@ -37,11 +37,17 @@
 
   (define-record-type origin (nongenerative) (sealed #t) (fields path start end))
 
+  ;; The signature is what the expansion proves. The written signature is
+  ;; that of a procedure a macro wrapped, which may accept other arguments,
+  ;; so no finding rests on it.
   ;; macro? is true for a binding made in transformer code or by a
   ;; template, which shows what it changes where the macro is used.
   (define-record-type binder
     (nongenerative) (sealed #t)
-    (fields id name path start end role init scope-start scope-end origin signature key reads writes macro?))
+    (fields id name path start end role init scope-start scope-end origin signature key reads writes macro?
+            written-signature documentation))
+
+  (define (binder-parameters b) (or (binder-signature b) (binder-written-signature b)))
 
   (define-record-type keyword-binder
     (nongenerative) (sealed #t)
@@ -159,11 +165,15 @@
                              (and (vector? (vector-ref k 1)) (map string->symbol (string-list (vector-ref k 1))))
                              (string->symbol (vector-ref k 2)) (vector-ref k 3) (vector-ref k 4) (vector-ref k 5)
                              (vector-ref (file-info i) 1) start end (eq? (vector-ref k 8) #t))))]
+           [decode-signature (lambda (sig)
+                               (and (vector? sig)
+                                    (map (lambda (cl) (cons (string-list (vector-ref cl 0)) (null->false (vector-ref cl 1))))
+                                         (vector->list sig))))]
            [ids (make-eqv-hashtable)]
            [binders
             (filter values
               (map (lambda (b)
-                     (unless (and (vector? b) (fx= (vector-length b) 15) (fixnum? (vector-ref b 0)) (string? (vector-ref b 1)))
+                     (unless (and (vector? b) (fx= (vector-length b) 17) (fixnum? (vector-ref b 0)) (string? (vector-ref b 1)))
                        (bad "a binder ~s is malformed" b))
                      (when (hashtable-contains? ids (vector-ref b 0)) (bad "binder id ~s is used twice" (vector-ref b 0)))
                      (let* ([i (vector-ref b 2)] [start (null->false (vector-ref b 3))] [end (null->false (vector-ref b 4))]
@@ -175,12 +185,10 @@
                                       (string->symbol (vector-ref b 5)) (and (string? (vector-ref b 6)) (string->symbol (vector-ref b 6)))
                                       (null->false (vector-ref b 7)) (null->false (vector-ref b 8))
                                       (decode-origin (vector-ref b 9))
-                                      (let ([sig (vector-ref b 10)])
-                                        (and (vector? sig)
-                                             (map (lambda (cl) (cons (string-list (vector-ref cl 0)) (null->false (vector-ref cl 1))))
-                                                  (vector->list sig))))
+                                      (decode-signature (vector-ref b 10))
                                       (and (vector? (vector-ref b 11)) (decode-key (vector-ref b 11)))
-                                      (vector-ref b 12) (vector-ref b 13) (eq? (vector-ref b 14) #t))])
+                                      (vector-ref b 12) (vector-ref b 13) (eq? (vector-ref b 14) #t)
+                                      (decode-signature (vector-ref b 15)) (and (string? (vector-ref b 16)) (vector-ref b 16)))])
                        (hashtable-set! ids (vector-ref b 0) (and kept? binder))
                        (and kept? binder)))
                    (vector-of (json-ref json 'binders) "binders")))]
