@@ -21,26 +21,34 @@
         (or src obj-exists?))))
 
 (define (chez-lang-procedures)
+  (define (procedure-or name otherwise)
+    (guard (c [#t otherwise])
+      (eval `(let () (import (only (lang language) ,name)) ,name) (scheme-environment))))
   (unless (library-available? '(lang language))
     (language-problem "this file names a language, which needs chez-lang: no library directory has its library ~s; add chez-lang's source directory to library-directories in .cz"
       '(lang language)))
-  (eval '(let ()
-           (import (only (lang language) read-language read-language-forms language-imports language-body-macro
-                     language-library-name language-error? language-error-name))
-           (list read-language read-language-forms language-imports language-body-macro
-             language-library-name language-error? language-error-name))
-    (scheme-environment)))
+  (append
+    (eval '(let ()
+             (import (only (lang language) read-language read-language-forms language-imports language-body-macro
+                       language-library-name language-error? language-error-name))
+             (list read-language read-language-forms language-imports language-body-macro
+               language-library-name language-error? language-error-name))
+      (scheme-environment))
+    ;; A project's chez-lang may be one whose languages have no scripts.
+    (list (procedure-or 'language-script-imports (lambda (language) #f))
+          (procedure-or 'language-forms-library-name (lambda (language) #f)))))
 
 (define-record-type language-reading
   (nongenerative) (sealed #t)
-  (fields imports body-macro forms line-source))
+  (fields imports body-macro script-imports forms-library-name forms line-source))
 
 ;; What reading expands is the language's own code, no part of the file's.
 (define (read-language-file text sfd)
   (parameterize ([expansion-unit (cons #f #f)])
     (apply
       (lambda (read-language read-language-forms language-imports language-body-macro
-               language-library-name language-error? language-error-name)
+               language-library-name language-error? language-error-name
+               language-script-imports language-forms-library-name)
         (define (missing-library c)
           (and (language-error? c)
                (let ([library (language-library-name (language-error-name c))])
@@ -53,7 +61,8 @@
                                   (language-error-name c) library))])
                   (read-language port sfd))]
                [forms (read-language-forms language port sfd)])
-          (make-language-reading (language-imports language) (language-body-macro language) forms
+          (make-language-reading (language-imports language) (language-body-macro language)
+            (language-script-imports language) (language-forms-library-name language) forms
             ((current-make-source-object) sfd 0 (language-line-end text)))))
       (chez-lang-procedures))))
 
@@ -102,6 +111,8 @@
 (define (language-script-forms reading name)
   (let ([forms (language-reading-forms reading)])
     (cond
+      [(language-reading-script-imports reading)
+       => (lambda (imports) (cons `(import ,@imports) forms))]
       [(language-reading-body-macro reading) (list (wrapper-program-import reading) (wrapped-body reading name))]
       [(and (pair? forms) (library-form-library-name (car forms)))
        (list-tail (if (annotation? (car forms)) (annotation-expression (car forms)) (car forms)) 3)]

@@ -15,13 +15,13 @@
               (list (cons ".cz" "(root)\n") (cons "lib/a.sls" (tiny-library "(lib a)"))
                     (cons "lib/b.sls" (tiny-library "(lib b)"))))]
          [root (project-root p)] [layout (project-layout p)] [view (index-view (make-index))])
-    (let ([changes (index-paths (list root) (list root) view (make-layout-cache (list layout))
+    (let ([changes (index-paths (list root) (list root) view (make-layout-cache (list layout) no-other-directories)
                      (list (project-file p "lib/a.sls") (project-file p "lib/b.sls")))])
       (check-equal? 2 (length (index-changes-changed changes)))
       (check-equal? '() (index-changes-layouts changes)))
     (write-project-file! p "lib/c.sls" (tiny-library "(lib c)"))
     (let ([computed (index-changes-layouts
-                      (index-paths (list root) (list root) view (make-layout-cache (list layout))
+                      (index-paths (list root) (list root) view (make-layout-cache (list layout) no-other-directories)
                         (list (project-file p "lib/a.sls") (project-file p "lib/c.sls"))))])
       (check-equal? 1 (length computed))
       (check (eq? layout (cdr (car computed))))
@@ -37,18 +37,18 @@
     (check-equal? (reverse paths)
       (map indexed-file-path
         (index-changes-changed
-          (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list (project-layout p))) paths))))
+          (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list (project-layout p)) no-other-directories) paths))))
     (remove-project! p)))
 
 (test "a task checks a layout against its files once, however many of its paths it is given"
   (let* ([p (make-project "indexing-checked-once"
               (list (cons ".cz" "(root)\n") (cons "lib/a.sls" (tiny-library "(lib a)"))))]
-         [root (project-root p)] [layout (project-layout p)] [cache (make-layout-cache (list layout))])
+         [root (project-root p)] [layout (project-layout p)] [cache (make-layout-cache (list layout) no-other-directories)])
     (check (eq? layout (cached-layout cache (project-layout-config layout))))
     (write-project-file! p "lib/b.sls" (tiny-library "(lib b)"))
     (check (eq? layout (cached-layout cache (project-layout-config layout))))
     (check-equal? '() (layout-cache-computed cache))
-    (check (not (eq? layout (cached-layout (make-layout-cache (list layout)) (project-layout-config layout)))))
+    (check (not (eq? layout (cached-layout (make-layout-cache (list layout) no-other-directories) (project-layout-config layout)))))
     (remove-project! p)))
 
 (test "a reported include whose file exists stays in the index, whatever its extension or project"
@@ -57,11 +57,11 @@
                     (cons "part.inc" "(define x 1)\n")))]
          [root (project-root p)] [ix (make-index)] [part (project-file p "part.inc")])
     (index-update! ix (failed-summary part "" 'include '() '() '() '()))
-    (let ([changes (index-paths (list root) (list root) (index-view ix) (make-layout-cache (list (project-layout p)))
+    (let ([changes (index-paths (list root) (list root) (index-view ix) (make-layout-cache (list (project-layout p)) no-other-directories)
                      (list part))])
       (check-equal? '() (index-changes-deleted changes)))
     (delete-file part)
-    (let ([changes (index-paths (list root) (list root) (index-view ix) (make-layout-cache (list (project-layout p)))
+    (let ([changes (index-paths (list root) (list root) (index-view ix) (make-layout-cache (list (project-layout p)) no-other-directories)
                      (list part))])
       (check-equal? (list part) (index-changes-deleted changes)))
     (remove-project! p)))

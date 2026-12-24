@@ -33,6 +33,7 @@
                   (for-each (lambda (n) (hashtable-set! gone (imported-name-name n) #t)) (imported-names-names import)))
                 lost)
               (append
+                (map (lambda (name) (make-scope-name name #f #f #f)) (facts-defined-names f))
                 (fold-right
                   (lambda (import rest)
                     (fold-right

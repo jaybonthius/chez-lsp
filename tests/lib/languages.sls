@@ -1,6 +1,6 @@
 (library (languages)
   (export chez-lang-source chez-lang-test-languages language-configuration prefixed-language prefixed-project splicing-language
-          wrapping-project)
+          wrapping-project noted-language)
   (import (chezscheme))
 
   (define (chez-lang-directory)
@@ -104,6 +104,43 @@
         [(_ library form ...)
          (with-syntax ([(name ...) (apply append (map defined #'(form ...)))])
            #'(begin form ... (export name ...)))]))))\n")))
+
+;; Its files are scripts or libraries: one whose first form is
+  ;; (named name) is the library (name). (named name form ...) makes a
+  ;; library in a script.
+  (define noted-language
+    (list
+      (cons "src/noted/lang.sls"
+            "(library (noted lang) (export language) (import (chezscheme) (lang reader) (lang language))
+  (define language
+    (language-with-scripts
+      (make-s-exp-language default-readtable (read-mode chez) '((chezscheme) (noted)) 'noted-body)
+      '((noted script))
+      (lambda (forms)
+        (let ([first (and (pair? forms) (car forms))])
+          (and (list? first) (fx= (length first) 2) (eq? (car first) 'named) (list (cadr first))))))))\n")
+      (cons "src/noted.sls"
+            "(library (noted) (export noted-body named) (import (chezscheme))
+  (meta define (defined forms)
+    (fold-right (lambda (form names)
+                  (syntax-case form () [(d (n . f) . b) (eq? (syntax->datum #'d) 'define) (cons #'n names)] [_ names]))
+      '() forms))
+  (define-syntax named
+    (lambda (x)
+      (syntax-case x ()
+        [(_ name form ...)
+         (with-syntax ([(exported ...) (defined #'(form ...))]
+                       [imports (datum->syntax #'name '(import (chezscheme)))])
+           #'(library (name) (export exported ...) imports form ...))])))
+  (define-syntax noted-body
+    (lambda (x)
+      (syntax-case x (named)
+        [(_ library (named name) form ...)
+         (if (equal? (syntax->datum #'library) (list (syntax->datum #'name)))
+             (with-syntax ([(exported ...) (defined #'(form ...))]) #'(begin (export exported ...) form ...))
+             (syntax-violation 'named \"this file is found by another name\" #'name))]))))\n")
+      (cons "src/noted/script.sls"
+            "(library (noted script) (export shout named) (import (chezscheme) (noted)) (define (shout x) x))\n")))
 
   (define wrapping-project
     (append

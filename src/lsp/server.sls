@@ -3,7 +3,7 @@
   (import (chezscheme) (lsp json) (lsp framing) (analysis threads)
           (analysis posix) (analysis text) (analysis reader) (analysis diagnostic)
           (analysis path) (analysis config) (lsp analysis) (analysis document) (lsp lint)
-          (lsp worker) (analysis project) (lsp protocol) (lsp state)
+          (lsp worker) (analysis project) (analysis library-commands) (lsp protocol) (lsp state)
           (lsp scheduler) (lsp code-actions) (lsp outline)
           (lsp definition) (lsp hover) (lsp highlight)
           (lsp completion) (lsp index) (lsp indexing) (lsp references)
@@ -60,7 +60,7 @@
 
   (define-record-type server
     (nongenerative) (sealed #t)
-    (fields state-mailbox writer-mailbox log-mailbox task-mailbox log-level test?
+    (fields state-mailbox writer-mailbox log-mailbox pools log-level test?
             documents pending
             (mutable lifecycle) (mutable client-capabilities) (mutable encoding) (mutable timers)
             (mutable client-watch) (mutable holding?) (mutable held-tasks)
@@ -68,7 +68,10 @@
             (mutable scheduler) (mutable workspace-folders) contributions contribution-paths layouts
             (mutable parked) (mutable poll)
             index (mutable index-projects) (mutable index-stamps) outgoing (mutable next-outgoing) (mutable watching?)
-            (mutable progress) request-tokens renames drops repeats))
+            (mutable progress) request-tokens renames drops repeats
+            (mutable client-directories)))
+
+  (define-record-type settings-wanted (nongenerative) (sealed #t) (fields root answer))
 
   (define-record-type progress
     (nongenerative) (sealed #t)
@@ -208,9 +211,9 @@
   ;; A request's result is checked here, not left to the writer, so a
   ;; handler that returns a value with no JSON form fails its request, not
   ;; the server.
-  (define (run-tasks s)
+  (define (run-tasks s mailbox)
     (let loop ()
-      (let ([t (mailbox-take! (server-task-mailbox s))])
+      (let ([t (mailbox-take! mailbox)])
         (unless (mailbox-timeout? t)
           (when (box-change! (task-state t) 'queued 'running)
             (post-state! s
@@ -278,10 +281,27 @@
                          (finish! s 1))
                        (check)))))]))))
 
+  ;; Working out a project's layout can wait for a command the project
+  ;; names, which must hold up neither requests nor other projects' open
+  ;; documents. An analysis works one out only when its document's is out
+  ;; of date.
+  (define (pool-of key)
+    (cond
+      [(or (pending? key) (rename-step? key)) 'request-pool]
+      [(or (config-task? key) (poll-task? key) (enumeration-task? key) (watched-task? key)) 'layout-pool]
+      [else 'document-pool]))
+
+  (define (pool-mailbox s name) (cdr (assq name (server-pools s))))
+
+  (define (post-task! s t) (mailbox-post! (pool-mailbox s (pool-of (task-key t))) t))
+
+  (define (start-pool-thread! s name)
+    (start-thread! s name (lambda () (run-tasks s (pool-mailbox s name)))))
+
   (define (submit-task! s t)
     (if (server-holding? s)
         (server-held-tasks-set! s (cons t (server-held-tasks s)))
-        (mailbox-post! (server-task-mailbox s) t)))
+        (post-task! s t)))
 
   (define (submit-request! s id method thunk)
     (let* ([state (box 'queued)] [p (make-pending id method state)])
@@ -580,6 +600,7 @@
 
   (define (schedule-config! s entry)
     (let* ([doc (document-entry-document entry)] [path (document-path doc)] [root (fallback-root s path)]
+           [directories (server-client-directories s)]
            [layouts (vector->list (hashtable-values (server-layouts s)))])
       (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
       (submit-task! s
@@ -592,9 +613,9 @@
                               (values config #f)))])
               (let ([previous (find (lambda (l) (string=? (project-layout-root l) (config-root config))) layouts)])
                 (make-configured config error (file-directory? (config-root config))
-                  (if (and previous (project-layout-current? previous))
+                  (if (and previous (project-layout-current? previous directories))
                       previous
-                      (compute-project-layout config previous))))))
+                      (compute-project-layout config previous directories))))))
           (box 'queued)))))
 
   ;; The layout in force is shown once per project and again whenever it
@@ -604,6 +625,8 @@
   (define (layout-computed! s entry layout)
     (let* ([root (project-layout-root layout)] [known (hashtable-ref (server-layouts s) root #f)])
       (hashtable-set! (server-layouts s) root layout)
+      (unless (and known (eq? (project-layout-command-error known) (project-layout-command-error layout)))
+        (set-command-error! s root (project-layout-command-error layout)))
       (unless (project-layout-same? known layout)
         (send! s (lsp-notification "window/logMessage"
                    (list (cons 'type 3)
@@ -616,6 +639,9 @@
                          (string=? (project-layout-root (document-layout doc)) root))
                 (scheduler-document-changed! (server-scheduler s) other doc))))
           (document-table-entries (server-documents s))))))
+
+  (define (set-command-error! s root error)
+    (set-contributions! s (cons 'library-command root) (if error (list (config-error-contribution error)) '())))
 
   ;; A layout and a configuration are otherwise checked only before an
   ;; analysis, and a client need not report file changes, so a library
@@ -650,13 +676,14 @@
                              [else (loop (cdr docs) acc)]))]
                 [layouts (vector->list (hashtable-values (server-layouts s)))]
                 [watching? (server-watching? s)]
+                [directories (server-client-directories s)]
                 [view (index-view (server-index s))]
                 [seen (server-index-stamps s)])
             (server-poll-set! s 'running)
             (submit-task! s
               (make-task (make-poll-task configs layouts)
                 (lambda (cancelled?)
-                  (let ([cache (make-layout-cache layouts)])
+                  (let ([cache (make-layout-cache layouts directories)])
                     (for-each
                       (lambda (layout)
                         (when (config-current? (project-layout-config layout))
@@ -899,8 +926,8 @@
         (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
         (submit-task! s
           (make-task (make-enumeration-task roots)
-            (let ([layouts (vector->list (hashtable-values (server-layouts s)))])
-              (lambda (cancelled?) (enumerate-workspace roots (make-layout-cache layouts))))
+            (let ([layouts (vector->list (hashtable-values (server-layouts s)))] [directories (server-client-directories s)])
+              (lambda (cancelled?) (enumerate-workspace roots (make-layout-cache layouts directories))))
             (box 'queued))))))
 
   (define (enumeration-done! s result c)
@@ -1027,11 +1054,11 @@
 
   (define (submit-index-paths! s paths)
     (let ([roots (index-roots s)] [projects (server-index-projects s)] [view (index-view (server-index s))]
-          [layouts (vector->list (hashtable-values (server-layouts s)))])
+          [layouts (vector->list (hashtable-values (server-layouts s)))] [directories (server-client-directories s)])
       (server-running-diagnostics-set! s (fx+ (server-running-diagnostics s) 1))
       (submit-task! s
         (make-task (make-watched-task paths)
-          (lambda (cancelled?) (index-paths roots projects view (make-layout-cache layouts) paths))
+          (lambda (cancelled?) (index-paths roots projects view (make-layout-cache layouts directories) paths))
           (box 'queued)))))
 
   (define (watched-done! s result c)
@@ -1103,6 +1130,37 @@
                           (readers-changed! s entry))
                         (out-of-sync! s entry (format "a change of version ~a lies outside the text" version))))]))))])))
 
+  ;; Each project is asked about when its layout is computed, on the thread
+  ;; computing it. A layout is out of date once this makes another procedure.
+  (define (ask-client-for-directories! s)
+    (when (client-configuration? (server-client-capabilities s))
+      (let ([directories (lambda (root)
+                           (let ([answer (make-mailbox)])
+                             (post-state! s (make-settings-wanted root answer))
+                             (mailbox-take! answer)))])
+        (server-client-directories-set! s directories)
+        (scheduler-other-directories-set! (server-scheduler s) directories))))
+
+  (define (ask-settings! s root answer)
+    (send-request! s "workspace/configuration"
+      (list (cons 'items (vector (list (cons 'scopeUri (path->uri root)) (cons 'section "czlsp")))))
+      (lambda (result error)
+        (let* ([settings (and (vector? result) (fx= (vector-length result) 1) (vector-ref result 0))]
+               [directories (lambda (key)
+                              (let ([given (if (json-object? settings) (json-ref settings key 'null) 'null)])
+                                (cond
+                                  [(eq? given 'null) '()]
+                                  [(and (vector? given) (for-all (lambda (d) (and (string? d) (path-absolute? d))) (vector->list given)))
+                                   (map normalise-path (vector->list given))]
+                                  [else (log! s (log-level warning) "~a for ~a is not a list of absolute paths" key root) '()])))])
+          (when error (log! s (log-level warning) "the client did not give its settings for ~a: ~a" root error))
+          (mailbox-post! answer
+            (cons (directories 'libraryDirectories) (directories 'languageLibraryDirectories)))))))
+
+  (define (did-change-configuration! s)
+    (ask-client-for-directories! s)
+    (when (eq? (server-poll s) 'waiting) (poll! s)))
+
   (define (did-close! s params)
     (let* ([uri (document-uri-of params)] [entry (close-document! (server-documents s) uri)])
       (if entry
@@ -1111,7 +1169,8 @@
             (forget-entry! s entry)
             (readers-changed! s entry)
             (when (and config (not (kept-project? s (config-root config))))
-              (hashtable-delete! (server-layouts s) (config-root config)))
+              (hashtable-delete! (server-layouts s) (config-root config))
+              (set-command-error! s (config-root config) #f))
             (if (and path (pair? (contributions-of s path)))
                 (publish-closed! s path)
                 (publish-diagnostics! s uri #f (vector))))
@@ -1135,6 +1194,7 @@
       (unless (or (eq? process-id 'null) (server-client-watch s))
         (watch-client! s process-id "initialize"))
       (server-lifecycle-set! s 'running)
+      (ask-client-for-directories! s)
       (respond! s id
         (list (cons 'capabilities (server-capabilities (server-encoding s) capabilities))
               (cons 'serverInfo (list (cons 'name "czlsp")))))))
@@ -1427,7 +1487,7 @@
         (if unencodable? 1/2 'null))))
 
   (define (release-held-tasks! s)
-    (for-each (lambda (t) (mailbox-post! (server-task-mailbox s) t)) (reverse (server-held-tasks s)))
+    (for-each (lambda (t) (post-task! s t)) (reverse (server-held-tasks s)))
     (server-held-tasks-set! s '()))
 
   ;; Tests wait on these instead of sleeping, and use them to hold work back
@@ -1586,6 +1646,7 @@
       [(string=? method "textDocument/didSave") (did-save! s params)]
       [(string=? method "$/cancelRequest") (cancel-request! s params)]
       [(string=? method "initialized") (register-watchers! s) (start-indexing! s)]
+      [(string=? method "workspace/didChangeConfiguration") (did-change-configuration! s)]
       [(string=? method "workspace/didChangeWatchedFiles") (did-change-watched-files! s params)]
       [(string=? method "window/workDoneProgress/cancel") (cancel-indexing! s (json-ref params 'token))]
       [else (log! s (log-level debug) "ignored notification ~a" method)]))
@@ -1634,6 +1695,7 @@
            [(enumeration-task? key) (enumeration-done! s result c)]
            [(watched-task? key) (watched-done! s result c)]
            [(scheduler-task? key) (scheduler-task-done! (server-scheduler s) key result c)]))]
+      [(settings-wanted? m) (ask-settings! s (settings-wanted-root m) (settings-wanted-answer m))]
       [(worker-event? m) (scheduler-handle-event! (server-scheduler s) m)]
       [(client-parse-error? m) (respond-error! s 'null (lsp-error parse-error) (client-parse-error-message m))]
       [(input-ended? m) (finish! s (exit-status-on-request s))]
@@ -1642,8 +1704,8 @@
        (finish! s 1)]
       [(thread-failed? m)
        (log! s (log-level error) "thread ~a failed: ~a" (thread-failed-name m) (condition->string (thread-failed-condition m)))
-       (if (eq? (thread-failed-name m) 'pool)
-           (start-thread! s 'pool (lambda () (run-tasks s)))
+       (if (assq (thread-failed-name m) (server-pools s))
+           (start-pool-thread! s (thread-failed-name m))
            (finish! s 1))]))
 
   ;; Timers run on every iteration, before the message, so a client that
@@ -1688,6 +1750,13 @@
       (set-textual-port-output-size! port 0)
       port))
 
+  (define usage
+    "usage: czlsp [--stdio] [--clientProcessId N] [--log-level error|warning|info|debug] [--test]
+
+Opening a file or a workspace runs the project's macros, and the program its
+.cz names, if any: (library-directories (command \"PROGRAM\" \"ARGUMENT\" ...)).
+")
+
   (define (parse-arguments arguments)
     (let loop ([arguments arguments] [client #f] [level (log-level info)] [test? #f])
       (define (number-argument s)
@@ -1697,6 +1766,7 @@
       (cond
         [(null? arguments) (values client level test?)]
         [(string=? (car arguments) "--stdio") (loop (cdr arguments) client level test?)]
+        [(string=? (car arguments) "--help") (display usage) (exit 0)]
         [(string=? (car arguments) "--test") (loop (cdr arguments) client level #t)]
         [(and (string=? (car arguments) "--clientProcessId") (pair? (cdr arguments)))
          (loop (cddr arguments) (number-argument (cadr arguments)) level test?)]
@@ -1707,8 +1777,7 @@
         [(and (string=? (car arguments) "--log-level") (pair? (cdr arguments))
               (memq (string->symbol (cadr arguments)) (enum-set->list (enum-set-universe (log-level-set)))))
          (loop (cddr arguments) client (string->symbol (cadr arguments)) test?)]
-        [else (errorf 'czlsp "unknown argument ~a; usage: czlsp [--stdio] [--clientProcessId N] [--log-level error|warning|info|debug] [--test]"
-                (car arguments))])))
+        [else (errorf 'czlsp "unknown argument ~a\n~a" (car arguments) usage)])))
 
   (define (run-language-server arguments)
     (let-values ([(client-pid level test?) (parse-arguments arguments)])
@@ -1716,13 +1785,14 @@
       (remove-stale-worker-directories!)
       (let* ([protocol-fd (protect-standard-output!)]
              [log-mailbox (make-mailbox log-capacity)]
-             [s (make-server (make-mailbox) (make-mailbox) log-mailbox (make-mailbox) level test?
+             [s (make-server (make-mailbox) (make-mailbox) log-mailbox
+                  (map (lambda (name) (cons name (make-mailbox))) '(request-pool layout-pool document-pool)) level test?
                   (make-document-table) (make-hashtable equal-hash equal?)
                   'uninitialized (parse-client-capabilities '()) (position-encoding utf-16) '()
                   #f #f '() 0 #f #f #f '() (make-hashtable string-hash string=?) (make-hashtable equal-hash equal?)
                   (make-hashtable string-hash string=?) '() #f
                   (make-index) '() (make-hashtable string-hash string=?) (make-hashtable string-hash string=?) 1 #f #f (make-hashtable equal-hash equal?)
-                  (make-hashtable equal-hash equal?) (make-eq-hashtable) (make-eq-hashtable))])
+                  (make-hashtable equal-hash equal?) (make-eq-hashtable) (make-eq-hashtable) no-other-directories)])
         (server-scheduler-set! s
           (make-scheduler (worker-program-beside (car (command-line))) (server-state-mailbox s)
             (make-scheduler-callbacks
@@ -1757,7 +1827,7 @@
             (start-thread! s 'log (lambda () (write-log s)))
             (start-thread! s 'writer (lambda () (write-client-messages s (open-fd-output-port protocol-fd))))
             (start-thread! s 'reader (lambda () (read-client-messages s)))
-            (do ([i 0 (fx+ i 1)]) ((fx= i pool-size)) (start-thread! s 'pool (lambda () (run-tasks s))))
+            (do ([i 0 (fx+ i 1)]) ((fx= i pool-size)) (for-each (lambda (pool) (start-pool-thread! s (car pool))) (server-pools s)))
             (when client-pid (watch-client! s client-pid "--clientProcessId"))
             ;; The state thread owns every table, and after an unexpected
             ;; error none of them can be trusted; stopping lets the client
@@ -1771,5 +1841,6 @@
                                                            (condition->string c)))))))
                        (finish! s 1)])
               (state-loop s))
+            (stop-library-commands!)
             (remove-worker-directories!)
             (server-exit-status s)))))))

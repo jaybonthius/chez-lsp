@@ -14,7 +14,7 @@
     verified-file-pair verified-file-before verified-file-after verified-file-phase0-syntax
     scheduler-run-verification! scheduler-cancel-verification!
     ;; what a test counts
-    scheduler-live-workers scheduler-analyses-sent)
+    scheduler-live-workers scheduler-analyses-sent scheduler-other-directories-set!)
   (import (chezscheme) (lsp worker) (lsp analysis) (analysis document) (analysis config)
           (analysis threads) (analysis posix) (analysis text) (lsp lint)
           (analysis project) (lsp expander) (lsp facts) (analysis reader) (lsp index)
@@ -107,7 +107,7 @@
             (mutable stock-hello?) (mutable semantic-refusal)
             (mutable index-queue) (mutable index-queue-back) index-queued (mutable index-job)
             (mutable throwaways) (mutable throwaway)
-            (mutable verifications) (mutable verification)))
+            (mutable verifications) (mutable verification) (mutable other-directories)))
 
   ;; A repaired copy places closers by a guess, so its macros run on
   ;; altered structure; a runaway must not hold the worker long.
@@ -127,7 +127,7 @@
       (make-eq-hashtable) '() (make-weak-eq-hashtable) 0 0 (make-hashtable string-hash string=?)
       (make-hashtable string-hash string=?) #f #f #f
       (make-hashtable string-hash string=?)
-      #f #f #f #f #f '() '() (make-hashtable string-hash string=?) #f '() #f '() #f))
+      #f #f #f #f #f '() '() (make-hashtable string-hash string=?) #f '() #f '() #f no-other-directories))
 
   (define (scheduler-submit! s) (callbacks-submit! (scheduler-callbacks s)))
   (define (scheduler-log! s) (callbacks-log! (scheduler-callbacks s)))
@@ -303,12 +303,13 @@
     (for-each worker-kill! (live s)))
 
   (define (prepare-thunk s j doc includers overlays-of)
+    (define directories (scheduler-other-directories s))
     (lambda (cancelled?)
       (let* ([config (document-config doc)]
              [layout (document-layout doc)]
              [path (document-path doc)])
         (let-values ([(config config-error layout)
-                      (if (and (config-current? config) layout (project-layout-current? layout))
+                      (if (and (config-current? config) layout (project-layout-current? layout directories))
                           (values config #f layout)
                           (let-values ([(fresh error)
                                         (guard (c [(config-error? c) (values (default-project-config (config-root config) c) c)])
@@ -317,7 +318,8 @@
                                             (values fresh #f)))])
                             (values fresh error
                               (compute-project-layout fresh
-                                (and layout (string=? (project-layout-root layout) (config-root fresh)) layout)))))])
+                                (and layout (string=? (project-layout-root layout) (config-root fresh)) layout)
+                                directories))))])
           ;; A worker runs in its project's root; a document in a directory
           ;; that does not exist, such as one not yet saved, has none.
           (cond
@@ -328,7 +330,8 @@
                     [kind (file-kind-of config path cst includers)]
                     [overlays (filter (lambda (o) (not (disk-has-text? (car o) (cdr o)))) (overlays-of doc))]
                     [request (make-analysis-request path (document-text doc) cst kind
-                               (file-kind-guessed? config path cst includers) layout overlays)])
+                               (file-kind-guessed? config path cst includers)
+                               (project-layout-for-text layout (and (cst-language-line cst) #t)) overlays)])
                (cond
                  [request
                   (make-prepared doc config config-error layout request
@@ -336,7 +339,7 @@
                     (overlay-identity overlays) #f)]
                  [(and (fx> (vector-length (cst-diagnostics cst)) 0) (repair-text (document-text doc) cst))
                   => (lambda (r)
-                       (make-prepared doc config config-error layout (make-repaired-request path r kind layout) #t r '() #f))]
+                       (make-prepared doc config config-error layout (make-repaired-request path r kind (project-layout-for-text layout (and (cst-language-line cst) #t))) #t r '() #f))]
                  [else (make-prepared doc config config-error layout #f #f #f '() #f)]))])))))
 
   (define (overlay-identity overlays)
@@ -459,7 +462,7 @@
                           (live s))]
            [candidates (filter (lambda (w) (and (idle-worker? s w) (eq? (worker-role s w) 'foreground)
                                                 (not (memq w stale))
-                                                (worker-configured-for? w config (prepared-layout p))
+                                                (worker-configured-for? w config (layout-of-text p))
                                                 (equal? (worker-expander w) expander)
                                                 (or (not (worker-binding s w)) (eq? (worker-binding s w) (job-key j)))
                                                 (or (null? overlays) (fx= (worker-runs w) 0)
@@ -477,7 +480,7 @@
                    per-project)
                 (< (length (foreground-live s)) overall)
                 (< (length (live s)) slots)))
-         (let ([w (spawn! s config (prepared-layout p) expander 'foreground j)])
+         (let ([w (spawn! s config (layout-of-text p) expander 'foreground j)])
            (if (not w)
                (fail-job! s j doc "the worker could not be started" #f)
                (begin
@@ -701,6 +704,9 @@
       (scheduler-index-job-set! s j)
       (submit! s 'prepare-index j #f #f (index-prepare-thunk key))))
 
+  (define (layout-of-text p)
+    (project-layout-for-text (prepared-layout p) (and (cst-language-line (document-cst (prepared-document p))) #t)))
+
   (define (stamp-list path)
     (let ([st (path-stamp path)]) (and (file-stamp? st) (file-stamp->list st))))
 
@@ -714,7 +720,8 @@
                       [includers (index-key-includers key)]
                       [kind (file-kind-of config path cst includers)])
                  (make-prepared doc config #f layout
-                   (make-analysis-request path t cst kind (file-kind-guessed? config path cst includers) layout '())
+                   (make-analysis-request path t cst kind (file-kind-guessed? config path cst includers)
+                     (project-layout-for-text layout (and (cst-language-line cst) #t)) '())
                    #f #f '() stamp)))))))
 
   ;; A file that could not be indexed is indexed again when it changes, which

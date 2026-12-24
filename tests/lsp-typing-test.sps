@@ -276,6 +276,51 @@
             '("(shapes:area ^)\n" "(define (g) (nowhere))\n(shapes:area ^)\n" "(define (g)\n  (let ([a 1])\n    (shapes:area ^")))))
     (list unindexed indexed)))
 
+(define plain-start "(library (main)\n  (export)\n  (import (chezscheme))\n")
+
+(define own-definitions
+  "  (define-record-type point (fields x))
+  (define (measure a) (define inside a) inside)
+")
+
+(define macro-definitions
+  "  (define-syntax make-two (syntax-rules () [(_ n) (begin (define hidden 1) (define (n a b) hidden))]))
+  (make-two two)
+")
+
+(define (check-own-name c uri marked name expected)
+  (let-values ([(text position) (without-cursor marked)])
+    (change! c uri text)
+    (sync c)
+    (check-equal? (list marked name expected) (list marked name (pair? (items c uri position name))))))
+
+(test "a file's own definitions are offered while a half-typed name keeps the file from compiling"
+  (with-server (c p "typing-own-names"
+                 (cons* (cons "src/user.sls" language-user) (cons "src/main.sls" (string-append plain-start ")\n"))
+                        (cons "src/program.sps" "(import (chezscheme))\n") (cons "src/script.ss" "(display 1)\n")
+                   prefixed-project)
+                 unindexed)
+    (for-each
+      (lambda (file before after)
+        (let ([uri (open! c p file)])
+          (define (check-offered marked name expected)
+            (check-own-name c uri (string-append before marked after) name expected))
+          (sync c)
+          (for-each
+            (lambda (typed name) (check-offered (string-append own-definitions typed) name #t))
+            '("  meas^" "  (make-p^)" "  (define (new) (poi^))" "  (nowhere) (meas^)" "  (define (new) (meas^")
+            '("measure" "make-point" "point-x" "measure" "measure"))
+          (check-offered (string-append own-definitions "  (nowhere) (^)") "inside" #f)
+          (check-offered "  meas^" "measure" #f)))
+      '("src/main.sls" "src/user.sls" "src/program.sps" "src/script.ss")
+      (list plain-start language-user "(import (chezscheme))\n" "(display 1)\n")
+      '(")\n" "\n" "\n" "\n"))
+    (let ([uri (open! c p "src/main.sls")])
+      (define (check-offered marked name expected)
+        (check-own-name c uri (string-append plain-start macro-definitions marked ")\n") name expected))
+      (check-offered "  (tw^)" "two" #t)
+      (check-offered "  (hid^)" "hidden" #f))))
+
 (test "a procedure a language's macro wraps has the parameters its library's text gives it"
   (with-server (c p "typing-wrapped" wrapping-project unindexed)
     (let ([uri (open! c p "src/user.sls")])

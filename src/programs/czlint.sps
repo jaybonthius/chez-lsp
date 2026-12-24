@@ -22,6 +22,11 @@ the roots that the project's own library files imply: a file ROOT/a/b.sls
 that defines (a b) puts ROOT on the list. A library that two such roots
 supply is reported at each import of it rather than resolved by order.
 
+With (library-directories (command \"PROGRAM\" \"ARGUMENT\" ...)) czlint runs the
+project's PROGRAM, for --print-layout too, in the .cz file's directory. It
+prints (library-directories \"PATH\" ...); when it fails or takes over 10 s,
+that is an error, and libraries are looked for as without the entry.
+
 Analysing a file expands and compiles it, which runs its macros and every
 eval-when form, as compiling it with Chez would, and the language its first
 line names, as #!NAME; each analysis runs in a worker process with a memory
@@ -151,6 +156,12 @@ when no file could be checked.
          [kind (file-kind-of config path c '())])
     (new-job path config layout t c (make-analysis-request path t c kind (file-kind-guessed? config path c '()) layout)
       #f #f #f 0 #f)))
+
+(define (command-error-report layout)
+  (let ([c (project-layout-command-error layout)])
+    (make-file-report (config-error-path c) (read-file-text (config-error-path c)) 'ok #f '()
+      (list (make-diagnostic 'configuration-error (severity error) (config-error-start c) (config-error-end c)
+              (condition-message c) '() (diagnostic-tag-set))))))
 
 ;; The notes concern a project, not a file, so each project's go to
 ;; standard error once.
@@ -392,7 +403,7 @@ when no file could be checked.
                                             (let* ([config (config-for options p)] [t (read-file-text p)])
                                               (new-job p config (layout-of config) t (read-document config p t) #f #f #f #f 0 #f)))
                                           extra))]
-               [reports (append (map (lambda (j) (report-for j includes-of)) own-jobs)
+               [checked (append (map (lambda (j) (report-for j includes-of)) own-jobs)
                                 (map (lambda (j)
                                        (job-analysis-set! j #f)
                                        (job-failure-set! j #f)
@@ -400,6 +411,7 @@ when no file could be checked.
                                          (make-file-report (file-report-path r) (file-report-text r) 'ok #f '()
                                            (file-report-findings r))))
                                      include-jobs))]
+               [reports (append checked (map command-error-report (filter project-layout-command-error (layouts))))]
                [out (current-output-port)])
           (if (eq? (options-format options) 'json)
               (write-json-report reports
@@ -413,7 +425,7 @@ when no file could be checked.
               (write-text-report reports out))
           (flush-output-port out)
           (cond
-            [(and (pair? reports) (for-all (lambda (r) (eq? (file-report-status r) 'blocked)) reports)) 2]
+            [(and (pair? checked) (for-all (lambda (r) (eq? (file-report-status r) 'blocked)) checked)) 2]
             [(exists (lambda (r)
                        (exists (lambda (d) (<= (severity-rank (diagnostic-severity d)) (severity-rank (options-fail-level options))))
                                (file-report-findings r)))

@@ -596,13 +596,16 @@
 (define-record-type collected
   (nongenerative) (sealed #t)
   (fields binders keyword-binders references assignments calls imports unknown-records unresolved-labels unpaired
-          macro-binder-spans))
+          macro-binder-spans defined-names))
 
 ;; In a script every definition and assignment of a name is one variable:
 ;; each write site whose name can be found is a binder, all sharing one key,
 ;; and the key is placed at the first site in a top-level form.
 ;; A variable a macro made has no name token; it is placed at the macro use
 ;; that made it, as a library's or a program's is.
+(define (library-label? w label)
+  (exists (lambda (binders) (exists (lambda (b) (eq? (run-binder-label b) label)) binders)) (walk-libraries w)))
+
 (define (script-variables w annotations unit origins)
   (map (lambda (v)
          (let* ([name (symbol->string (top-level-variable-label v))]
@@ -623,7 +626,8 @@
                                   (top-level-variable-reads v) (top-level-variable-writes v)
                                   (top-level-variable-label v) (and (not token) origin) d))
                               (if (null? tokens) (if origin (list #f) '()) tokens)))))))))
-       (filter (lambda (v) (fx> (top-level-variable-writes v) 0))
+       ;; A library's own variables are placed as its definitions are.
+       (filter (lambda (v) (and (fx> (top-level-variable-writes v) 0) (not (library-label? w (top-level-variable-label v)))))
          (vector->list (hashtable-values (walk-top-level w))))))
 
 (define (collect-facts sh captures log script? document-unit annotations in-document?)
@@ -814,7 +818,14 @@
                          (or (not (eqv? (expansion-event-phase e) 0)) (expansion-event-marked? e)))
                 (hashtable-set! t (source-key (expansion-event-source e)) #t)))
             events)
-          t)))))
+          t)
+        ;; A library or program with an error gives no tree to take these from,
+        ;; but the expander binds its definitions before it meets most errors.
+        (map event-name
+          (filter (lambda (e)
+                    (and (event-bind? e '(define)) (not (expansion-event-marked? e))
+                         (equal? (expansion-event-unit e) document-unit)))
+                  events))))))
 
 ;; file-index is #f for a source object outside the analysed text and its
 ;; includes, whose facts are not facts about this text; path-index is #f for
@@ -869,6 +880,7 @@
       (for-each (lambda (b) (hashtable-set! ids b (keyword-binder-id b))) keyword-binders)
       (list
         (cons 'library (if library-name (list->vector (map symbol->string library-name)) 'null))
+        (cons 'definedNames (list->vector (collected-defined-names c)))
         (cons 'binders
           (list->vector
             (map (lambda (b)

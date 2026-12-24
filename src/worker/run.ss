@@ -406,7 +406,14 @@
                         (lambda (form thunk) (compiling record! raise-contexts form thunk))
                         note-library! note-absent! note-missing! source-object-wrapper
                         (lambda () (set! recycle? #t))
-                        walker))]
+                        walker
+                        (lambda (read)
+                          (let ([read-kind (analyze-request-kind read)])
+                            (set! own-library (and (string=? read-kind "library") (request-language-library read)))
+                            (when (and (string=? read-kind "script") (not (string=? kind "script")))
+                              (set! kind read-kind)
+                              (set! interaction (interaction-environment-for kind))))
+                          interaction)))]
                    [phase0-syntax (and walker ((canonical-walk-finish! walker)))])
               (finish-run request text sfd (reverse file-list) library-stamps absent (reverse conditions)
                 (or recycle? (not (equal? fingerprint (process-fingerprint)))) outcome settings files phase0-syntax)))))
@@ -507,23 +514,42 @@
   (map (lambda (strings) (list (map string->symbol strings) #f #f))
        (language-line-libraries (substring text 0 (language-line-end text)))))
 
+;; A path guesses that a file in a language is a library; a language with
+;; scripts says whether its forms make one, and its name where no library
+;; directory gives one.
+(define (request-as-read request reading)
+  (let ([library-name (language-reading-forms-library-name reading)])
+    (if (and library-name (string=? (analyze-request-kind request) "library"))
+        (let ([written (library-name (map strip (language-reading-forms reading)))])
+          (make-analyze-request (analyze-request-id request) (analyze-request-path request)
+            (analyze-request-text request) (if written "library" "script")
+            (or (request-language-library request) written '())
+            (analyze-request-forms request) (analyze-request-overlays request) (analyze-request-verify? request)
+            (analyze-request-rename request) (analyze-request-imported-names? request)))
+        request)))
+
 (define (language-units request sfd)
-  (let ([kind (analyze-request-kind request)] [name (request-language-library request)])
+  (let* ([reading (read-language-file (analyze-request-text request) sfd)]
+         [request (request-as-read request reading)]
+         [kind (analyze-request-kind request)]
+         [name (request-language-library request)])
     (when (and (string=? kind "library") (not name))
       (language-problem "this file is under no library directory, so it is no library; add the directory its name starts from to library-directories in .cz"))
-    (let ([reading (read-language-file (analyze-request-text request) sfd)])
-      (values
-        (map (lambda (form) (cons 0 form))
-             (cond
-               [(string=? kind "library") (list (language-library-form reading name))]
-               [(string=? kind "program") (list (language-program-form reading))]
-               [else (language-script-forms reading name)]))
-        (language-reading-forms reading)))))
+    (values
+      (map (lambda (form) (cons 0 form))
+           (cond
+             [(string=? kind "library") (list (language-library-form reading name))]
+             [(string=? kind "program") (list (language-program-form reading))]
+             [else (language-script-forms reading name)]))
+      (language-reading-forms reading)
+      request)))
 
 ;; The hooks are made inside the run, after its parameters are restored, so
 ;; they wrap the expander in force and not one captured earlier.
+;; read! is told the request as a language's file makes it, and returns the
+;; environment to compile it in.
 (define (compile-units request settings saved-parameters sfd units environment compiling note-library! note-absent!
-                       note-missing! source-object-wrapper recycle! walker)
+                       note-missing! source-object-wrapper recycle! walker read!)
   (let* ([path (analyze-request-path request)]
          [kind (analyze-request-kind request)]
          [library? (string=? kind "library")]
@@ -585,7 +611,15 @@
                           (when (analyze-request-language request)
                             (compiling 0
                               (lambda ()
-                                (let-values ([(language-units forms) (language-units request sfd)])
+                                (let-values ([(language-units forms read) (language-units request sfd)])
+                                  (set! request read)
+                                  (set! kind (analyze-request-kind read))
+                                  (set! library? (string=? kind "library"))
+                                  (set! library-name (and library? (request-language-library read)))
+                                  (set-cdr! unit library-name)
+                                  (interaction-environment (read! read))
+                                  (when (string=? kind "script")
+                                    (set! script-environment (interaction-environment)))
                                   (set! units language-units)
                                   (set! own-forms forms)))))
                           (cond
@@ -961,7 +995,7 @@
                     (lambda (form thunk)
                       (guard (c [#t (set! failure (printed-condition c)) #f]) (thunk) #t))
                     (lambda (src name) (void)) (lambda (p) (void)) (lambda (name) (void)) (lambda (previous) previous)
-                    void #f)])
+                    void #f #f)])
     (if failure
         (format "the fixture ~a did not compile: ~a" (path-last (analyze-request-path request)) failure)
         outcome)))

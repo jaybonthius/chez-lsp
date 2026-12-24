@@ -150,11 +150,15 @@
           (hashtable-set! import-set-bindings set bindings)
           bindings))))
 
+;; An import may stand in any body, such as one a macro makes a library of.
 (define (body-import-specs forms)
-  (apply append
-    (map (lambda (form)
-           (let ([d (strip form)]) (if (and (list? d) (pair? d) (eq? (car d) 'import)) (cdr d) '())))
-         forms)))
+  (define (specs d)
+    (cond
+      [(not (and (pair? d) (list? d))) '()]
+      [(eq? (car d) 'import) (cdr d)]
+      [(memq (car d) '(quote quasiquote syntax quasisyntax)) '()]
+      [else (apply append (map specs d))]))
+  (apply append (map (lambda (form) (specs (strip form))) forms)))
 
 ;; The names of Chez's own libraries are among the environment's, except
 ;; for those a language's body imports, which the environment does not

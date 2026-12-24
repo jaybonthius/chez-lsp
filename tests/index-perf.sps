@@ -115,7 +115,7 @@
        [layout (compute-project-layout (find-project-config (project-file p "x.ss") root) #f)]
        [paths (map (lambda (i) (project-file p (format "lib/r~a.sls" i))) (iota 300))]
        [start (current-time 'time-monotonic)]
-       [changes (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list layout)) paths)])
+       [changes (index-paths (list root) (list root) (index-view (make-index)) (make-layout-cache (list layout) no-other-directories) paths)])
   (unless (= 300 (length (index-changes-changed changes)))
     (errorf 'index-paths "~a of 300 files to index" (length (index-changes-changed changes))))
   (gate! "300 files that read a saved library, checked for indexing in a project of 3300 files"

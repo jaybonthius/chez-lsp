@@ -1,6 +1,6 @@
 (library (lsp code-actions)
   (export ambiguous-library-actions make-config-file)
-  (import (chezscheme) (analysis text) (analysis reader) (analysis path) (analysis project)
+  (import (chezscheme) (analysis text) (analysis reader) (analysis path) (analysis project) (analysis config)
           (lsp protocol) (lsp state))
 
   ;; An edit to an open file names the buffer's version, and its offsets are
@@ -66,7 +66,8 @@
   ;; Writing library-directories makes the layout explicit, after which
   ;; Chez's own first-match order applies; the chosen root comes first and
   ;; every other inferred root follows, so no import that resolved before
-  ;; stops resolving. Excluding a root keeps inference for later files.
+  ;; stops resolving. Excluding a root keeps inference for later files. A
+  ;; .cz whose command failed has the entry already, and it may appear once.
   (define (ambiguous-library-actions doc start end file context-diagnostics encoding capabilities)
     (let ([layout (document-layout doc)] [c (document-cst doc)] [t (document-text doc)])
       (if (not (and layout (client-code-action-literals? capabilities)))
@@ -106,7 +107,7 @@
                                                 (format "(library-directories~{ ~a~})\n"
                                                   (map (lambda (dir) (quoted (relative root dir))) order))
                                                 encoding capabilities))))
-                                        roots)
+                                        (if (config-library-directories (project-layout-config layout)) '() roots))
                                    (map (lambda (excluded)
                                           (and (not (string=? (relative root excluded) "."))
                                                (let-values ([(edit-start edit-end new-text)

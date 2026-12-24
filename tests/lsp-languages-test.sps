@@ -426,4 +426,40 @@
                        (field e 'range 'end 'line) (field e 'range 'end 'character) (field e 'newText)))
                (vector->list edits)))))))
 
+(define noted-project
+  (append
+    (list (language-configuration "src" (chez-lang-source)))
+    noted-language
+    (list
+      (cons "src/greet.sls" "#!noted\n(named greet)\n(define (hello) 1)\n")
+      (cons "src/other.sls" "#!noted\n(named wrong)\n(define (h) 1)\n")
+      (cons "loose.ss" "#!noted\n(named loose)\n(define (f) 1)\n(f)\n")
+      (cons "script.ss" "#!noted
+(define (go) (shout 1))
+(named tally
+  (import (greet))
+  (define (bump n) (+ n (hello))))
+(import (tally))
+(bump (go))
+"))))
+
+(test "a file a language calls a script is analysed form by form with the script's names, and one its forms name is that library"
+  (with-server (c p "lsp-languages-noted" noted-project)
+    (for-each
+      (lambda (name)
+        (open-document! c (path->uri (project-file p name)) 1 (read-file (project-file p name))))
+      '("script.ss" "loose.ss" "src/greet.sls" "src/other.sls"))
+    (sync c)
+    (let* ([script (path->uri (project-file p "script.ss"))] [text (read-file (project-file p "script.ss"))])
+      (check-equal? '() (messages c script))
+      (check-equal? '() (messages c (path->uri (project-file p "loose.ss"))))
+      (check-equal? '() (messages c (path->uri (project-file p "src/greet.sls"))))
+      (check-equal? '("this file is found by another name wrong") (messages c (path->uri (project-file p "src/other.sls"))))
+      (check-equal? '(("script.ss" 5 "bump")) (definitions c script text "(bump (go" 1))
+      (check-equal? '(("greet.sls" 3 "hello")) (definitions c script text "(hello" 1))
+      (check (contains? "(define (bump n)" (hover-text c script text "(bump (go" 1)))
+      (check-equal? '(("(bump n)") 0 0) (signatures c script text "(bump (go" 6))
+      (check (exists (lambda (i) (string=? (field i 'label) "hello"))
+               (vector->list (field (at-position c script text "textDocument/completion" "(hello))" 3) 'items)))))))
+
 (test-exit)

@@ -34,22 +34,22 @@
   ;; replaced, since another task may have installed a newer one meanwhile.
   (define-record-type layout-cache
     (nongenerative) (sealed #t)
-    (fields table checked (mutable computed))
+    (fields table checked other-directories (mutable computed))
     (protocol
       (lambda (new)
-        (lambda (layouts)
+        (lambda (layouts other-directories)
           (let ([table (make-hashtable string-hash string=?)])
             (for-each (lambda (layout) (hashtable-set! table (project-layout-root layout) layout)) layouts)
-            (new table (make-hashtable string-hash string=?) '()))))))
+            (new table (make-hashtable string-hash string=?) other-directories '()))))))
 
   (define (cached-layout cache config)
     (unless (layout-cache? cache) (assertion-violationf 'cached-layout "~s is not a layout cache" cache))
     (let* ([root (config-root config)] [previous (hashtable-ref (layout-cache-table cache) root #f)])
       (if (and previous
                (or (hashtable-contains? (layout-cache-checked cache) root)
-                   (and (project-layout-current? previous) (config-current? (project-layout-config previous)))))
+                   (and (project-layout-current? previous (layout-cache-other-directories cache)) (config-current? (project-layout-config previous)))))
           (begin (hashtable-set! (layout-cache-checked cache) root #t) previous)
-          (let ([layout (compute-project-layout config previous)])
+          (let ([layout (compute-project-layout config previous (layout-cache-other-directories cache))])
             (hashtable-set! (layout-cache-table cache) root layout)
             (hashtable-set! (layout-cache-checked cache) root #t)
             (layout-cache-computed-set! cache (cons (cons layout previous) (layout-cache-computed cache)))

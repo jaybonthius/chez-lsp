@@ -14,7 +14,7 @@
     client-capabilities? parse-client-capabilities client-position-encodings client-diagnostic-tags
     client-related-information? client-code-action-literals? client-document-changes?
     client-creates-files? client-link-support? client-hierarchical-symbols? client-markdown-hover?
-    client-watch-registration? client-work-done-progress? client-prepare-rename? client-label-offset-support?
+    client-watch-registration? client-configuration? client-work-done-progress? client-prepare-rename? client-label-offset-support?
     negotiated-position-encoding server-capabilities
     ;; values
     json-ref json-check json-integer? diagnostic->json)
@@ -130,7 +130,7 @@
     (nongenerative) (sealed #t)
     (fields position-encodings diagnostic-tags related-information? code-action-literals? document-changes?
             creates-files? link-support? hierarchical-symbols? markdown-hover?
-            watch-registration? work-done-progress? prepare-rename? label-offset-support?))
+            watch-registration? configuration? work-done-progress? prepare-rename? label-offset-support?))
 
   ;; A capability of an unexpected shape counts as absent: a client's
   ;; quirk in a feature the server does not use must not stop it from
@@ -160,6 +160,7 @@
       (let ([formats (lenient-ref json 'textDocument 'hover 'contentFormat)])
         (and (vector? formats) (member "markdown" (vector->list formats)) #t))
       (eq? #t (lenient-ref json 'workspace 'didChangeWatchedFiles 'dynamicRegistration))
+      (eq? #t (lenient-ref json 'workspace 'configuration))
       (eq? #t (lenient-ref json 'window 'workDoneProgress))
       (eq? #t (lenient-ref json 'textDocument 'rename 'prepareSupport))
       (eq? #t (lenient-ref json 'textDocument 'signatureHelp 'signatureInformation 'parameterInformation
@@ -191,6 +192,7 @@
   (define (client-link-support? capabilities) (client-capabilities-link-support? capabilities))
   (define (client-hierarchical-symbols? capabilities) (client-capabilities-hierarchical-symbols? capabilities))
   (define (client-markdown-hover? capabilities) (client-capabilities-markdown-hover? capabilities))
+  (define (client-configuration? capabilities) (client-capabilities-configuration? capabilities))
   (define (client-watch-registration? capabilities) (client-capabilities-watch-registration? capabilities))
   (define (client-work-done-progress? capabilities) (client-capabilities-work-done-progress? capabilities))
   (define (client-prepare-rename? capabilities) (client-capabilities-prepare-rename? capabilities))
